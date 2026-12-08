@@ -1,0 +1,64 @@
+"$schema" = 'https://starship.rs'
+add_newline = true
+
+format = """
+$directory$fill$git_branch$git_commit$git_state$git_status$time
+${custom.ssh_identity}${custom.prompt_symbol} """
+
+[fill]
+symbol = " "
+
+[directory]
+format = "[$path]($style)[$read_only]($read_only_style) "
+home_symbol = " "
+truncation_length = 4
+truncate_to_repo = true
+read_only = "   "
+style = "bold cyan"
+
+[git_branch]
+symbol = " "
+format = "[$symbol$branch(:$remote_branch)]($style) "
+style = "bold purple"
+
+[git_commit]
+format = "[\\($hash$tag\\)]($style) "
+only_detached = true
+style = "bold green"
+
+[git_state]
+format = "[$state( $progress_current/$progress_total)]($style) "
+style = "bold yellow"
+
+[git_status]
+conflicted = "   "
+ahead = "⇡${count} "
+behind = "⇣${count} "
+diverged = "⇕⇡${ahead_count}⇣${behind_count} "
+up_to_date = " "
+untracked = "${count} "
+stashed = "  ${count} "
+modified = "${count} "
+staged = "${count} "
+renamed = "${count} "
+deleted = "${count} "
+format = "([$all_status$ahead_behind]($style))"
+style = "bold red"
+
+[time]
+disabled = false
+format = "[ $time]($style)"
+time_format = "%H:%M:%S"
+style = "dimmed white"
+
+[custom.ssh_identity]
+command = 'printf "%s@%s" "$(id -un)" "$(hostname -s)"'
+when = 'test -n "$SSH_CONNECTION" || test -n "$SSH_CLIENT" || test -n "$SSH_TTY"'
+format = "[$output](bold white) "
+shell = ["sh"]
+
+[custom.prompt_symbol]
+command = 'if [ "$(id -u)" -eq 0 ]; then printf "#"; else printf ""; fi'
+when = "true"
+format = "[$output](bold white)"
+shell = ["sh"]

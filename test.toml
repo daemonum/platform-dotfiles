@@ -1,0 +1,13 @@
+
+
+
+
+
+•  — Git branch
+•  — Clean / up-to-date working tree (remove up_to_date = " " if you prefer nothing shown when clean)
+•  /  /  /  — Modified, staged, untracked, and deleted file counts
+•  /    /    — Renamed, stashed, and merge-conflicted files
+• ⇡ / ⇣ / ⇕ — Ahead, behind, or diverged from remote
+
+format = "[ $path]($style)[$read_only]($read_only_style) "
+home_symbol = " "

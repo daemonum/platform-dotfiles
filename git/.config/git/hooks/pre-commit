@@ -1,0 +1,8 @@
+#!/bin/sh
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+case "$branch" in
+  main|master)
+    [ -n "$ALLOW_MAIN" ] && exit 0
+    echo "Blocked: no commits on $branch. Make a branch."
+    exit 1 ;;
+esac

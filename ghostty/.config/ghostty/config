@@ -1,0 +1,25 @@
+
+theme = Moonfly
+
+cursor-style = underline
+cursor-style-blink = true
+custom-shader-animation = true
+
+font-feature = liga
+font-family = "DMMono Nerd Font"
+font-size = 18
+
+window-padding-y = 50
+window-padding-x = 50
+window-subtitle = working-directory
+background-blur-radius = 20
+
+macos-icon-frame = beige
+macos-icon = custom-style
+macos-titlebar-proxy-icon = hidden
+macos-option-as-alt = true
+
+shell-integration = zsh
+shell-integration-features = sudo
+
+title = " "

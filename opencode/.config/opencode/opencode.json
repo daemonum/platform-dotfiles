@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai",
+  "default_agent": "workhorse",
+  "agent": {
+    "workhorse": {
+      "description": "Fast execution workhorse for OpenTofu, Talos, and FluxCD tasks.",
+      "mode": "primary",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "tools": {
+        "write": true,
+        "edit": true,
+        "bash": true
+      }
+    }
+  }
+}
