@@ -127,8 +127,8 @@ it, and only close it when the user says so. Never remove worktrees.
 
 ### Hard rules
 - Never work on main/master. All edits, builds and checks happen in the branch worktree; the
-  only commands run from the main checkout are read-only ones and the hand-off's
-  `git push`/`gh pr create`, which act on the branch, not on main.
+  only commands run from the main checkout are read-only ones, workmux/tmux orchestration and
+  the hand-off's `git push`/`gh pr create`, which act on the branch, not on main.
 - Never approve worker permission prompts.
 - Live infrastructure (tofu apply, kubectl apply/delete, talosctl, flux, helm install/upgrade)
   is human-only. A `tofu plan` output in the worker log is the most you deliver.
