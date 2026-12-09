@@ -16,7 +16,7 @@ read_only = "   "
 style = "bold cyan"
 
 [git_branch]
-symbol = "  "
+symbol = " "
 format = "[$symbol$branch(:$remote_branch)]($style) "
 style = "bold purple"
 
@@ -30,26 +30,25 @@ format = "[$state( $progress_current/$progress_total)]($style) "
 style = "bold yellow"
 
 [git_status]
-conflicted = "   "
-ahead = "⇡${count} "
-behind = "⇣${count} "
-diverged = "⇕⇡${ahead_count}⇣${behind_count} "
-up_to_date = " "
-untracked = " ${count} "
-stashed = "  ${count} "
-modified = " ${count} "
-staged = " ${count} "
-renamed = " ${count} "
-deleted = " ${count} "
-format = "([$all_status$ahead_behind]($style))"
-style = "bold red"
+format = '([ \( $all_status$ahead_behind\)]($style) )'
+style = 'bold green'
+conflicted = '[ conflicted=${count}](red) '
+up_to_date = '[󰘽 up-to-date](green) '
+untracked = '[󰋗 untracked=${count}](red) '
+ahead = ' ahead=${count}'
+diverged = ' ahead=${ahead_count}  behind=${behind_count}'
+behind = ' behind=${count}'
+stashed = '[ stashed=${count}](green) '
+modified = '[󰛿 modified=${count}](yellow) '
+staged = '[󰐗 staged=${count}](green) '
+renamed = '[󱍸 renamed=${count}](yellow) '
+deleted = '[󰍶 deleted=${count}](red) '
 
 [time]
 disabled = false
 format = "[ $time]($style)"
 time_format = "%H:%M:%S"
 style = "dimmed white"
- 
 [custom.ssh_identity]
 command = 'printf "%s@%s" "$(id -un)" "$(hostname -s)"'
 when = 'test -n "$SSH_CONNECTION" || test -n "$SSH_CLIENT" || test -n "$SSH_TTY"'
