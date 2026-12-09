@@ -1,8 +1,33 @@
 #!/bin/sh
+# Global pre-commit: no commits on main/master, branch naming, secret scan.
 branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+
 case "$branch" in
   main|master)
     [ -n "$ALLOW_MAIN" ] && exit 0
-    echo "Blocked: no commits on $branch. Make a branch."
+    echo "pre-commit: blocked, no commits on $branch. Make a <type>/<slug> branch." >&2
     exit 1 ;;
+  "") ;;  # detached HEAD (rebase, bisect): skip naming check
+  agent/*)
+    echo "pre-commit: branch '$branch' uses the forbidden agent/ prefix." >&2
+    exit 1 ;;
+  feature/*|fix/*|chore/*|refactor/*|docs/*) ;;
+  *)
+    if [ -z "$ALLOW_ANY_BRANCH" ]; then
+      echo "pre-commit: branch '$branch' must be <feature|fix|chore|refactor|docs>/<slug>." >&2
+      echo "            (ALLOW_ANY_BRANCH=1 to override)" >&2
+      exit 1
+    fi ;;
 esac
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner || {
+    echo "pre-commit: gitleaks found a possible secret in staged changes." >&2
+    exit 1
+  }
+else
+  echo "pre-commit: warning, gitleaks not installed, secret scan skipped (brew install gitleaks)." >&2
+fi
+
+# shellcheck source=/dev/null
+. "$(dirname "$0")/_chain"
