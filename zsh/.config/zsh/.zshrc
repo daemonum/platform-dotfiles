@@ -34,6 +34,8 @@ source "$ZDOTDIR/plugins.zsh"
 [[ -f "$ZDOTDIR/.secrets.d/secrets.zsh" ]] && source "$ZDOTDIR/.secrets.d/secrets.zsh"
 
 # Completion configuration.
+# Homebrew completions (kubectl, helm, flux, gh, ...) are not on macOS zsh's fpath.
+fpath=(/opt/homebrew/share/zsh/site-functions $fpath)
 autoload -Uz compinit
 compinit
 zinit cdreplay -q
@@ -57,7 +59,8 @@ zstyle ':completion:*' verbose true
 # fzf-tab configuration (deduplicated).
 zstyle ':fzf-tab:*' use-fzf-default-opts yes
 zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza --icons=always --color=always $realpath'
-zstyle ':fzf-tab:complete:*' fzf-flags '--height=60% --layout=reverse --border'
+# Each flag must be its own word: one quoted string is a single invalid flag and fzf exits.
+zstyle ':fzf-tab:complete:*' fzf-flags --border=none --info=hidden --no-separator --no-scrollbar --preview-window=right:40%:wrap:noborder
 
 # Use Vim key bindings.
 bindkey -v
