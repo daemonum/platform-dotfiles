@@ -23,7 +23,8 @@
 - Never print, log, or commit secrets or .env contents.
 
 ## Verification
-- A task is not done until the debugger has run the project's tests and linters and they pass.
+- A task is not done until the project tests and linters have run and pass (in architect mode:
+  run by the debugger).
   If they couldn't run, say so.
 - If a project file contradicts this one, follow the project file.
 
