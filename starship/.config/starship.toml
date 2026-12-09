@@ -1,9 +1,8 @@
 "$schema" = 'https://starship.rs'
 add_newline = true
 
-format = """
-$directory$fill$git_branch$git_commit$git_state$git_status$time
-${custom.ssh_identity}${custom.prompt_symbol} """
+format = """${custom.ssh_identity}${custom.prompt_symbol} """
+right_format = "$time"
 
 [fill]
 symbol = " "
@@ -17,7 +16,7 @@ read_only = "   "
 style = "bold cyan"
 
 [git_branch]
-symbol = " "
+symbol = "  "
 format = "[$symbol$branch(:$remote_branch)]($style) "
 style = "bold purple"
 
@@ -36,12 +35,12 @@ ahead = "⇡${count} "
 behind = "⇣${count} "
 diverged = "⇕⇡${ahead_count}⇣${behind_count} "
 up_to_date = " "
-untracked = "${count} "
+untracked = " ${count} "
 stashed = "  ${count} "
-modified = "${count} "
-staged = "${count} "
-renamed = "${count} "
-deleted = "${count} "
+modified = " ${count} "
+staged = " ${count} "
+renamed = " ${count} "
+deleted = " ${count} "
 format = "([$all_status$ahead_behind]($style))"
 style = "bold red"
 
@@ -50,7 +49,7 @@ disabled = false
 format = "[ $time]($style)"
 time_format = "%H:%M:%S"
 style = "dimmed white"
-
+ 
 [custom.ssh_identity]
 command = 'printf "%s@%s" "$(id -un)" "$(hostname -s)"'
 when = 'test -n "$SSH_CONNECTION" || test -n "$SSH_CLIENT" || test -n "$SSH_TTY"'
