@@ -6,7 +6,7 @@ add_newline = false
 format = ""
 
 [git_branch]
-symbol = "\uf418 \uf418 "
+symbol = "\uf418 "
 format = "[$symbol$branch]($style)"
 style = "bold white"
 
