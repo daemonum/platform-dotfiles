@@ -66,3 +66,17 @@ alias k='kubectl'
 alias h='helm'
 alias kctx='kubectl config use-context'
 alias kns='kubectl config set-context --current --namespace'
+
+# Claude as read-only architect (planner only, guarded Bash); plain claude stays a normal assistant.
+architect() {
+    local settings="$HOME/.claude/architect-settings.json" prompt="$HOME/.claude/architect.md"
+    if [[ ! -r "$prompt" || ! -r "$settings" ]]; then
+        print -u2 "architect: missing $prompt or $settings; run: stow -R claude"
+        return 1
+    fi
+    if claude --help 2>&1 | grep -q -- --append-system-prompt-file; then
+        claude --settings "$settings" --append-system-prompt-file "$prompt" "$@"
+    else
+        claude --settings "$settings" --append-system-prompt "$(<"$prompt")" "$@"
+    fi
+}
