@@ -14,7 +14,9 @@
   with type one of feature, fix, chore, refactor, docs and a short kebab-case slug
   (e.g. fix/login-redirect). Never use an agent/ prefix.
 - Conventional Commits. Small, focused commits.
-- Don't push or open a PR unless I ask.
+- Claude may push a <type>/<slug> branch and open a PR into the default branch only
+  after I accept the permission prompt. Never merge (gh pr merge, the GitHub website
+  and workmux merge are mine).
 
 ## Safety
 - Never run rm -rf, force-push, or drop/reset databases without explicit confirmation.
@@ -107,8 +109,14 @@ plan, plus the debugger's reported check results. It returns BLOCKING / SHOULD-F
 
 ### 6. Hand-off
 Report: branch, window, commits (`git log --oneline <base>..<branch>`), summary, check
-results, anything uncertain. Do NOT push, open PRs, merge or apply infrastructure. The user
-does that (`workmux merge` / `workmux remove` are human-only). Leave the WORKERS window open so
+results, anything uncertain. Never merge or apply infrastructure; after a clean review ask
+the user in its own paragraph: "Push <branch> and open a PR into <default-branch>?"
+
+Only on a yes, run `git push -u origin <branch>` and then
+`gh pr create --base <default-branch> --head <branch> --fill` from the worktree. The guard
+prompts for each; never work around a denied or rejected prompt. Report the PR link.
+`workmux merge` and `workmux remove` are human-only, and `workmux merge` merges locally
+only, so prefer the PR. Leave the WORKERS window open so
 the user can inspect it. Offer to close it (`workmux close <type>-<slug>` keeps the worktree
 and branch), and only close it when the user says so. Never remove worktrees.
 

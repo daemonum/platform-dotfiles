@@ -33,7 +33,11 @@
       "Bash(tmux list-panes:*)",
       "Bash(tmux send-keys:*)",
       "Bash(printenv TMUX:*)",
-      "Bash(gh pr:*)"
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh pr status:*)"
     ],
     "deny": [
       "Edit",
