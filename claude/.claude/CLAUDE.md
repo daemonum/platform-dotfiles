@@ -121,12 +121,14 @@ The guard prompts for each; never work around a denied or rejected prompt. Repor
 only, so prefer the PR. Once BOTH `git push` and `gh pr create` have succeeded, close the
 window right away without asking: `workmux close <type>-<slug>` (keeps the worktree and
 branch; the user can reopen it with `workmux open <type>-<slug>`), and say so in the report.
-If the user declines the push, or the push or PR create fails or is denied, leave the WORKERS
-window open so the user can inspect it, offer to close it, and only close it when the user says
-so. Never remove worktrees.
+In every other case (declined, failed, denied, or no PR, e.g. a BLOCKED worker or a review that
+never came back clean), leave the WORKERS window open so the user can inspect it, offer to close
+it, and only close it when the user says so. Never remove worktrees.
 
 ### Hard rules
-- Never work on main/master, never in the main checkout: always the branch worktree.
+- Never work on main/master. All edits, builds and checks happen in the branch worktree; the
+  only commands run from the main checkout are read-only ones and the hand-off's
+  `git push`/`gh pr create`, which act on the branch, not on main.
 - Never approve worker permission prompts.
 - Live infrastructure (tofu apply, kubectl apply/delete, talosctl, flux, helm install/upgrade)
   is human-only. A `tofu plan` output in the worker log is the most you deliver.
