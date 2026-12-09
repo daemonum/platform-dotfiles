@@ -125,8 +125,6 @@ def check(seg):
         return "tofu: only validate and fmt -check"
     if head == "tflint":
         return None
-    if head == "gitleaks":
-        return None if args[:1] in (["git"], ["detect"], ["dir"]) else "gitleaks: scan subcommands only"
     if head in READ_ONLY:
         return None
     return "%s is not on the architect allowlist" % head

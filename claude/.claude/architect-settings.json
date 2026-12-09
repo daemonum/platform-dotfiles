@@ -18,8 +18,7 @@
       "Bash(tflint:*)",
       "Bash(shellcheck:*)",
       "Bash(actionlint:*)",
-      "Bash(kubeconform:*)",
-      "Bash(gitleaks:*)"
+      "Bash(kubeconform:*)"
     ],
     "deny": [
       "Edit",

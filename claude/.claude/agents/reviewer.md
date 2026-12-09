@@ -15,7 +15,6 @@ Steps. Prefix every Bash call with `cd <worktree> &&` (`git -C` is blocked by th
    secrets, injection, over-broad IAM/RBAC, public exposure, missing resource limits,
    `latest` image tags, disabled TLS), and breaking changes.
 4. Gates. Run only those the diff touches and whose tool exists; never install anything:
-   - secrets: `gitleaks git --log-opts=<base>..HEAD` (if installed)
    - OpenTofu: `tofu fmt -check -recursive`, `tofu validate` (only if already initialised), `tflint`
    - Kubernetes manifests: `kubeconform -strict -summary <paths>`
    - shell: `shellcheck <files>`; GitHub Actions: `actionlint`
