@@ -6,6 +6,7 @@ each pipeline segment must match the allowlist below or the call is denied.
 Anything unparseable or unexpected is denied (fail closed).
 """
 import json
+import re
 import shlex
 import sys
 
@@ -15,25 +16,24 @@ GIT_READ = {"status", "diff", "log", "show", "rev-parse", "merge-base",
             "ls-files", "blame", "shortlog", "describe", "cat-file"}
 GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"}
 
-# herdr <group> <sub>: allowed. pane run/send-text/send-keys are NOT here:
-# they type arbitrary shell into a pane, which would let Claude write files.
-HERDR = {
-    "workspace": {"list", "get", "focus", "rename"},
-    "worktree": {"list", "create", "open"},
-    "tab": {"list", "get", "create", "focus", "rename", "close"},
-    "pane": {"list", "get", "current", "layout", "read", "split", "close",
-             "rename", "wait-output", "process-info", "zoom", "focus"},
-    "agent": {"list", "get", "read", "start", "prompt", "wait", "rename",
-              "explain", "focus", "send-keys"},
-    "notification": None,  # any subcommand
-    "status": None,
-}
-HERDR_AGENT_KINDS = {"opencode"}
-# Pane env may only pick which opencode agent runs; never loosen its permissions.
-ALLOWED_ENV = {'OPENCODE_CONFIG_CONTENT={"default_agent":"%s"}' % a
-               for a in ("builder", "debugger")}
-# send-keys to an agent: only keys that interrupt/dismiss, never text.
-HERDR_SAFE_KEYS = {"esc", "ctrl+c"}
+# Branch names: <type>/<kebab-slug>, never agent/.
+BRANCH_RE = re.compile(r"^(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*$")
+BASES = {"main", "master"}
+PANE_RE = re.compile(r"^%[0-9]+$")
+
+# workmux <sub>: read-only subcommands take any arguments.
+# merge/remove/rebase/rename/run/setup/config/update/sandbox/claude/... are denied:
+# they merge, delete, rewrite history, run arbitrary shell or change config.
+WORKMUX_READ = {"status", "list", "ls", "path", "capture", "wait"}
+# Flags `workmux add` may use. -p/-P/-e would inject the task into BOTH agent
+# panes, --with-changes moves files, --config/--agent/--remote swap the setup.
+# (-o is blocked globally by BAD_FLAGS; use --open-if-exists.)
+WORKMUX_ADD_FLAGS = {"-b", "--background", "--open-if-exists", "--dry-run"}
+WORKMUX_SEND_FLAGS = {"--wait"}
+WORKMUX_SEND_VALUE_FLAGS = {"--until", "--timeout"}
+
+# tmux: list panes (to find builder/debugger pane ids) and interrupt a worker.
+TMUX_SAFE_KEYS = {"Escape", "C-c"}
 
 READ_ONLY = {"ls", "pwd", "head", "tail", "wc", "cat", "jq", "rg", "tree",
              "date", "which", "basename", "dirname", "realpath",
@@ -46,7 +46,7 @@ def deny(reason):
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": "architect-guard: " + reason +
-        " You are read-only. Delegate changes to the builder/debugger via herdr."}}))
+        " You are read-only. Delegate changes to the builder/debugger via workmux send."}}))
     sys.exit(0)
 
 
@@ -86,25 +86,84 @@ def check_git(args):
     return "git %s is not read-only" % sub
 
 
-def check_herdr(args):
-    if not args or args[0] not in HERDR:
-        return "herdr %s not allowed" % (args[0] if args else "")
-    allowed = HERDR[args[0]]
-    if allowed is not None and (len(args) < 2 or args[1] not in allowed):
-        return "herdr %s %s not allowed" % (args[0], args[1] if len(args) > 1 else "")
-    for i, a in enumerate(args):
-        if a == "--env" or a.startswith("--env="):
-            val = a[6:] if a.startswith("--env=") else (args[i + 1] if i + 1 < len(args) else "")
-            if val not in ALLOWED_ENV:
-                return "--env may only select the builder/debugger agent"
-    if "--trust-repository" in args:
-        return "--trust-repository needs the user's explicit approval"
-    if args[:2] == ["agent", "start"]:
-        if "--kind" not in args or args[args.index("--kind") + 1] not in HERDR_AGENT_KINDS:
-            return "agent start only for --kind opencode"
-    if args[:2] == ["agent", "send-keys"] and not set(args[3:]) <= HERDR_SAFE_KEYS:
-        return "agent send-keys only allows esc/ctrl+c"
+def check_workmux_add(args):
+    branch = None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--base":
+            if i + 1 >= len(args) or args[i + 1] not in BASES:
+                return "workmux add --base must be main or master"
+            i += 2
+            continue
+        if a.startswith("--base="):
+            if a[len("--base="):] not in BASES:
+                return "workmux add --base must be main or master"
+        elif a.startswith("-"):
+            if a not in WORKMUX_ADD_FLAGS:
+                return "workmux add %s not allowed" % a
+        elif branch is None:
+            branch = a
+        else:
+            return "workmux add takes one branch"
+        i += 1
+    if branch is None or not BRANCH_RE.match(branch):
+        return "workmux add needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
     return None
+
+
+def check_workmux_send(args):
+    target = None
+    text = 0
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in WORKMUX_SEND_VALUE_FLAGS:
+            i += 2
+            continue
+        if a.split("=", 1)[0] in WORKMUX_SEND_VALUE_FLAGS:
+            pass
+        elif a.startswith("-"):
+            if a not in WORKMUX_SEND_FLAGS:
+                return "workmux send %s not allowed" % a
+        elif target is None:
+            target = a
+        else:
+            text += 1
+        i += 1
+    if target is None or not PANE_RE.match(target):
+        return "workmux send must target a worker pane id like %12 (from tmux list-panes)"
+    if text != 1:
+        return "workmux send needs exactly one quoted prompt argument"
+    return None
+
+
+def check_workmux(args):
+    if not args:
+        return "bare workmux"
+    sub, rest = args[0], args[1:]
+    if sub in WORKMUX_READ:
+        return None
+    if sub == "add":
+        return check_workmux_add(rest)
+    if sub == "send":
+        return check_workmux_send(rest)
+    if sub in {"open", "close"}:
+        return None if len(rest) == 1 and not rest[0].startswith("-") else \
+            "workmux %s takes exactly one worktree name" % sub
+    return "workmux %s not allowed" % sub
+
+
+def check_tmux(args):
+    if args[:1] == ["list-panes"]:
+        return None
+    if args[:1] == ["send-keys"]:
+        rest = args[1:]
+        if len(rest) >= 3 and rest[0] == "-t" and PANE_RE.match(rest[1]) \
+                and set(rest[2:]) <= TMUX_SAFE_KEYS:
+            return None
+        return "tmux send-keys only allows -t <%pane> Escape/C-c"
+    return "tmux %s not allowed" % (args[0] if args else "")
 
 
 def check(seg):
@@ -115,8 +174,13 @@ def check(seg):
         return "reading .env files is forbidden"
     if head == "git":
         return check_git(args)
-    if head == "herdr":
-        return check_herdr(args)
+    if head == "workmux":
+        return check_workmux(args)
+    if head == "tmux":
+        return check_tmux(args)
+    if head == "printenv":
+        return None if args and set(args) <= {"TMUX", "TMUX_PANE"} else \
+            "printenv only for TMUX/TMUX_PANE"
     if head == "gh":
         return None if args[:1] == ["pr"] and args[1:2] and args[1] in {"view", "list", "diff", "checks", "status"} else "gh: only pr view/list/diff/checks/status"
     if head in READ_ONLY:

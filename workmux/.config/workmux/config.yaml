@@ -1,0 +1,38 @@
+# Global workmux config for the architect workflow.
+# One branch = one git worktree = one tmux window "WORKERS-<branch>",
+# split into builder (left) and debugger (right), both OpenCode.
+# The architect (Claude) drives them with `workmux send <pane-id>`.
+
+nerdfont: true
+
+# Branch from the main branch, never from whatever happens to be checked out.
+base_branch: auto
+confirm_unmerged_removal: true
+
+window_prefix: WORKERS-
+
+# tmux.conf renders @workmux_status itself; don't rewrite window-status-format.
+status_format: false
+
+# OpenCode's TUI has no --agent flag: the agent is picked via
+# OPENCODE_CONFIG_CONTENT, which only applies with --standalone.
+agent: builder
+agents:
+  builder:
+    type: opencode
+    command: opencode
+    args: [--standalone]
+    env:
+      OPENCODE_CONFIG_CONTENT: '{"default_agent":"builder"}'
+  debugger:
+    type: opencode
+    command: opencode
+    args: [--standalone]
+    env:
+      OPENCODE_CONFIG_CONTENT: '{"default_agent":"debugger"}'
+
+panes:
+  - command: <agent:builder>
+    focus: true
+  - command: <agent:debugger>
+    split: horizontal
