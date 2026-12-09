@@ -1,4 +1,14 @@
 {
+  "theme": "dark",
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "includeCoAuthoredBy": false,
+  "statusLine": {
+    "type": "command",
+    "command": "/opt/homebrew/bin/node ~/.claude/statusline/limits.mjs"
+  },
   "permissions": {
     "allow": [
       "Read",
