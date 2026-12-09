@@ -1,6 +1,7 @@
 "$schema" = 'https://starship.rs'
 
-# Rendered only by tmux (git-status.sh); no shell prompt escaping involved.
+# Only for the tmux status bar (rendered by starship.sh); add module styles for
+# new status-bar modules here. Not used by the shell prompt.
 add_newline = false
 format = ""
 
@@ -12,10 +13,10 @@ style = "bold white"
 [git_status]
 format = "$untracked$stashed$modified$staged$renamed$deleted$conflicted"
 # Starship calls ANSI magenta "purple"; "magenta" is not a valid Starship colour.
-untracked = "[\uf128 ${count}](bold purple) "
-stashed = "[\uf487 ${count}](bold cyan) "
-modified = "[\uf044 ${count}](bold yellow) "
-staged = "[\uf067 ${count}](bold green) "
-renamed = "[\uf061 ${count}](bold blue) "
-deleted = "[\uf1f8 ${count}](bold red) "
+untracked = "[\uf128 ${count}](purple) "
+stashed = "[\uf487 ${count}](cyan) "
+modified = "[\uf044 ${count}](yellow) "
+staged = "[\uf067 ${count}](green) "
+renamed = "[\uf061 ${count}](blue) "
+deleted = "[\uf1f8 ${count}](red) "
 conflicted = "[\uf071 ${count}](bold red) "

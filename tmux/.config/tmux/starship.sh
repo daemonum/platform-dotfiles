@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# tmux status: git branch + status from starship, as tmux style strings.
+# tmux status: render the given starship modules as one line of tmux styles.
 set -u
 
 [ -n "${1:-}" ] || exit 0
 conf_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd) || exit 0
-cd -- "$1" 2>/dev/null || exit 0
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+path=$1
+shift
+[ "$#" -gt 0 ] || exit 0
+cd -- "$path" 2>/dev/null || exit 0
 
 export STARSHIP_CONFIG="$conf_dir/starship.toml"
 export STARSHIP_SHELL=bash # keep zsh %{...%} prompt escaping out of the output
@@ -37,8 +39,12 @@ ansi_to_tmux() {
     }'
 }
 
-branch=$(starship module git_branch 2>/dev/null | ansi_to_tmux)
-status=$(starship module git_status 2>/dev/null | ansi_to_tmux)
-line=$(printf '%s %s' "$branch" "$status" | sed -e 's/[[:space:]]*$//')
-line=${line%"#[default]"}
-printf '%s#[default]\n' "$line"
+line=""
+for module in "$@"; do
+  rendered=$(starship module "$module" 2>/dev/null | ansi_to_tmux | sed -e 's/[[:space:]]*$//')
+  [ -n "$rendered" ] || continue
+  line=${line:+$line }$rendered
+done
+line=$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+[ -n "$line" ] || exit 0
+printf '%s#[default]\n' "${line%"#[default]"}"
