@@ -1,0 +1,14 @@
+#!/bin/sh
+# Global pre-push: never push to main/master directly (use a PR).
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      if [ -z "$ALLOW_MAIN" ]; then
+        echo "pre-push: blocked, direct push to ${remote_ref#refs/heads/}. Open a PR." >&2
+        exit 1
+      fi ;;
+  esac
+done
+
+# shellcheck source=/dev/null
+. "$(dirname "$0")/_chain"

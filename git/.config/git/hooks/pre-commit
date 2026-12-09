@@ -1,8 +1,24 @@
 #!/bin/sh
+# Global pre-commit: no commits on main/master, branch naming.
 branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+
 case "$branch" in
   main|master)
     [ -n "$ALLOW_MAIN" ] && exit 0
-    echo "Blocked: no commits on $branch. Make a branch."
+    echo "pre-commit: blocked, no commits on $branch. Make a <type>/<slug> branch." >&2
     exit 1 ;;
+  "") ;;  # detached HEAD (rebase, bisect): skip naming check
+  agent/*)
+    echo "pre-commit: branch '$branch' uses the forbidden agent/ prefix." >&2
+    exit 1 ;;
+  feature/*|fix/*|chore/*|refactor/*|docs/*) ;;
+  *)
+    if [ -z "$ALLOW_ANY_BRANCH" ]; then
+      echo "pre-commit: branch '$branch' must be <feature|fix|chore|refactor|docs>/<slug>." >&2
+      echo "            (ALLOW_ANY_BRANCH=1 to override)" >&2
+      exit 1
+    fi ;;
 esac
+
+# shellcheck source=/dev/null
+. "$(dirname "$0")/_chain"
