@@ -2,18 +2,11 @@
   "permissions": {
     "allow": [
       "Agent(reviewer)",
-      "Bash(workmux add:*)",
-      "Bash(workmux send:*)",
-      "Bash(workmux capture:*)",
-      "Bash(workmux wait:*)",
-      "Bash(workmux status:*)",
-      "Bash(workmux list:*)",
-      "Bash(workmux path:*)",
-      "Bash(workmux open:*)",
-      "Bash(workmux close:*)",
-      "Bash(tmux list-panes:*)",
-      "Bash(tmux send-keys:*)",
-      "Bash(printenv TMUX:*)",
+      "Bash(opencode run:*)",
+      "Bash(opencode --version)",
+      "Bash(opencode debug agents)",
+      "Bash(opencode reload)",
+      "Bash(git switch:*)",
       "Bash(git branch:*)"
     ],
     "deny": [

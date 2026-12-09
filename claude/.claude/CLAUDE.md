@@ -15,8 +15,8 @@
   (e.g. fix/login-redirect). Never use an agent/ prefix.
 - Conventional Commits. Small, focused commits.
 - Claude may push a <type>/<slug> branch and open a PR into the default branch only
-  after I accept the permission prompt. Never merge (gh pr merge, the GitHub website
-  and workmux merge are mine).
+  after I accept the permission prompt. Never merge (gh pr merge and the GitHub
+  website are mine).
 
 ## Safety
 - Never run rm -rf, force-push, or drop/reset databases without explicit confirmation.
@@ -24,7 +24,7 @@
 
 ## Verification
 - A task is not done until the project tests and linters have run and pass (in architect mode:
-  run by the debugger).
+  run by the builder).
   If they couldn't run, say so.
 - If a project file contradicts this one, follow the project file.
 

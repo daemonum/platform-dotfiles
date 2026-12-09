@@ -24,22 +24,14 @@ ALLOW = [
     "git status",
     "git diff main...HEAD --stat",
     "git worktree list",
-    "printenv TMUX",
-    "workmux add feature/login-page --base main -b",
-    "workmux add fix/x --base=main --background --open-if-exists",
-    "workmux add docs/readme-typo --base main --dry-run",
-    "workmux send %12 --wait --until done --timeout 540 'Implement the plan. Commit on the branch.'",
-    "workmux send %3 --timeout=60 'run the tests'",
-    "workmux capture %12 -n 200",
-    "workmux wait feature-login-page --status done --timeout 540",
-    "workmux status --json",
-    "workmux list",
-    "workmux path feature-login-page",
-    "workmux open feature-login-page",
-    "workmux close feature-login-page",
-    "tmux list-panes -t WORKERS-feature-login-page -F '#{pane_index} #{pane_id}'",
-    "tmux send-keys -t %12 Escape",
-    "tmux send-keys -t %12 C-c",
+    "git switch -c fix/zsh-completions",
+    "git switch chore/opencode-facilitator",
+    "opencode --version",
+    "opencode debug agents",
+    "opencode reload",
+    "opencode run --agent builder --title fix/x 'Implement the plan. Commit on the branch.'",
+    "opencode run --agent=debugger --session ses_123 --format json 'Builder is stuck: fix the failing test.'",
+    "opencode run --format=json --agent builder -s ses_9 'Fix: the review found X.'",
     "gh pr view 1",
 ]
 
@@ -51,37 +43,38 @@ ASK = [
     "gh pr create --base main --head docs/y --title t --body b",
     "gh pr create --base=main --head=feature/x --fill",
     "gh pr create --base master --head feature/login --draft -t t -b b",
+    # the runner always runs with the user's approval
+    "opencode run --agent runner 'Run: kubectl get ns. Report the output.'",
+    "opencode run --agent runner --format json --title ns 'Run: talosctl kubeconfig'",
 ]
 
 DENY = [
     # writes / history
     "git commit -m x", "git push", "git switch main", "touch x", "rm -rf /",
     "echo hi > file", "cat <(ls)", "echo $(whoami)", "echo `id`",
-    # branch naming and base
-    "workmux add agent/thing", "workmux add Feature/Thing", "workmux add login-page",
-    "workmux add feature/x --base develop", "workmux add feature/x feature/y",
-    # add flags that inject prompts into both panes, move files or swap config
-    "workmux add feature/x -p 'do it'", "workmux add feature/x -P task.md",
-    "workmux add feature/x -e", "workmux add feature/x --with-changes",
-    "workmux add feature/x --config other.yaml", "workmux add feature/x -a claude",
-    "workmux add feature/x -o",
-    # send must target a pane id with one prompt
-    "workmux send feature-x 'do it'", "workmux send %12",
-    "workmux send %12 a b", "workmux send %12 --file task.md",
-    "workmux send %12 --skill worktree x",
-    # pane ids are matched exactly: a stray newline inside quotes is a different token
-    "workmux send '%12\n' 'do it'", "workmux send '%12\n'",
-    "tmux send-keys -t '%12\n' Escape",
-    # destructive or arbitrary-shell workmux subcommands
-    "workmux merge feature-x", "workmux remove feature-x", "workmux rebase feature-x",
-    "workmux run feature-x -- rm -rf .", "workmux setup", "workmux config edit",
-    "workmux update", "workmux", "workmux open a b",
-    # tmux typing text or anything else
-    "tmux send-keys -t %12 'rm -rf .' Enter", "tmux kill-server", "tmux new-window",
-    "tmux send-keys -t main Escape",
-    # environment / secrets / herdr is gone
-    "printenv", "printenv AWS_SECRET_ACCESS_KEY", "cat .env",
-    "herdr workspace list",
+    # git switch only to a <type>/<slug> branch
+    "git switch -c agent/thing", "git switch -c Feature/Thing", "git switch main",
+    "git switch -c fix/x main", "git switch --detach fix/x", "git switch -",
+    "git switch -c 'fix/x\n'",
+    # opencode: only run with a known agent, allowed flags and one prompt
+    "opencode run 'do it'", "opencode run --agent build 'do it'",
+    "opencode run --agent builder", "opencode run --agent builder a b",
+    "opencode run --agent builder --agent runner 'x'",
+    "opencode run --agent builder --auto 'do it'",
+    "opencode run --agent runner --auto 'kubectl get ns'",
+    "opencode run --agent builder --model x/y 'do it'",
+    "opencode run --agent builder --file secrets.txt 'do it'",
+    "opencode run --agent builder --worktree 'do it'",
+    "opencode run --agent builder --continue 'do it'",
+    "opencode run --agent builder --fork -s ses_1 'do it'",
+    "opencode run --agent builder --format xml 'do it'",
+    "opencode run --agent 'builder\n' 'do it'",
+    "opencode run --agent runner 'kubectl get ns' && rm x",
+    "opencode", "opencode reload x", "opencode serve", "opencode plugin add x", "opencode auth login",
+    "opencode --auto", "opencode mcp add x",
+    # environment / secrets / retired orchestrators
+    "printenv", "printenv TMUX", "printenv AWS_SECRET_ACCESS_KEY", "cat .env",
+    "herdr workspace list", "workmux list", "tmux list-panes",
     # pushing is never allowed outside the single-segment -u origin <branch> form
     "git push origin main", "git push -u origin main", "git push -u origin master",
     "git push --force -u origin feature/x", "git push -f origin feature/x",
