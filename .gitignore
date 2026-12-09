@@ -3,3 +3,4 @@
 # shell state: never commit (may contain secrets)
 zsh/.config/zsh/.zhistory
 zsh/.config/zsh/.zcompdump*
+__pycache__/
