@@ -37,7 +37,7 @@ HERDR_SAFE_KEYS = {"esc", "ctrl+c"}
 
 READ_ONLY = {"ls", "pwd", "head", "tail", "wc", "cat", "jq", "rg", "tree",
              "date", "which", "basename", "dirname", "realpath",
-             "shellcheck", "actionlint", "kubeconform", "cd", "true", "echo"}
+             "cd", "true", "echo"}
 BAD_FLAGS = ("--output", "--pre", "--fix", "--report-path", "-o")
 
 
@@ -119,12 +119,6 @@ def check(seg):
         return check_herdr(args)
     if head == "gh":
         return None if args[:1] == ["pr"] and args[1:2] and args[1] in {"view", "list", "diff", "checks", "status"} else "gh: only pr view/list/diff/checks/status"
-    if head == "tofu":
-        if args[:1] == ["validate"] or (args[:1] == ["fmt"] and "-check" in args):
-            return None
-        return "tofu: only validate and fmt -check"
-    if head == "tflint":
-        return None
     if head in READ_ONLY:
         return None
     return "%s is not on the architect allowlist" % head

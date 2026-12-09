@@ -58,20 +58,20 @@ show it to the user. A denied command means the worker hit a guardrail. That is 
 not something to route around.
 
 ## 5. Debug
-Same pattern with `d-<slug>`: "Run the project's tests, linter and, if present, IaC checks
-(tofu fmt -check, tofu validate, tflint, kubeconform, shellcheck, actionlint). Fix failures only."
+Same pattern with `d-<slug>`: "Run the project's tests, linters and checks as defined in the
+repo's AGENTS.md/CLAUDE.md. Fix failures only. Report each check's result."
 Wait for `DEBUGGER DONE` / `DEBUGGER BLOCKED`.
 Never run builder and debugger at the same time: they share one worktree.
 
 ## 6. Review
 Call the reviewer subagent with: the worktree path, base branch, branch name and the approved
-plan. It returns BLOCKING / SHOULD-FIX / NIT findings and gate results.
+plan, plus the debugger's reported check results. It returns BLOCKING / SHOULD-FIX / NIT findings.
 - BLOCKING or SHOULD-FIX → send precise fixes to the builder (or debugger for test/lint
   failures) and go back to step 4/5. Max 3 loops, then stop and report to the user.
 - Clean → step 7.
 
 ## 7. Hand-off
-Report: branch, workspace, commits (`git log --oneline <base>..<branch>`), summary, gate
+Report: branch, workspace, commits (`git log --oneline <base>..<branch>`), summary, check
 results, anything uncertain. Do NOT push, open PRs, merge or apply infrastructure. The user
 does that. Leave the WORKERS tab open so the user can inspect it. Offer to close it.
 Close only the tabs/panes you created, and only when the user says so. Never remove worktrees.

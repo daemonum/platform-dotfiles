@@ -12,13 +12,7 @@
       "Bash(git branch:*)",
       "Bash(git rev-parse:*)",
       "Bash(herdr:*)",
-      "Bash(gh pr:*)",
-      "Bash(tofu fmt:*)",
-      "Bash(tofu validate:*)",
-      "Bash(tflint:*)",
-      "Bash(shellcheck:*)",
-      "Bash(actionlint:*)",
-      "Bash(kubeconform:*)"
+      "Bash(gh pr:*)"
     ],
     "deny": [
       "Edit",
