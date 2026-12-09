@@ -6,13 +6,11 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-}"
 command -v starship >/dev/null 2>&1 || exit 0
 
 [ -n "${1:-}" ] || exit 0
-conf_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd) || exit 0
 path=$1
 shift
 [ "$#" -gt 0 ] || exit 0
 cd -- "$path" 2>/dev/null || exit 0
 
-export STARSHIP_CONFIG="$conf_dir/starship.toml"
 export STARSHIP_SHELL=bash # keep zsh %{...%} prompt escaping out of the output
 
 ansi_to_tmux() {
