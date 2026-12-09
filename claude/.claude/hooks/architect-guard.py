@@ -1,11 +1,12 @@
 #!/usr/bin/python3 -I
 """PreToolUse guard for the Architect/Reviewer session.
 
-Claude may only READ, ORCHESTRATE and, with the user's approval, ship a branch.
+Claude may only READ, hand work to OpenCode agents (`opencode run`) and, with the
+user's approval, ship a branch.
 Every Bash command is parsed with shlex; each pipeline segment must match the
 allowlist below or the call is denied. A single-segment `git push -u origin
-<branch>` or `gh pr create --base <main|master> --head <branch> ...` returns
-"ask" so the user gets a permission prompt. Anything unparseable or unexpected
+<branch>`, `gh pr create --base <main|master> --head <branch> ...` or
+`opencode run --agent runner ...` returns "ask" so the user gets a permission prompt. Anything unparseable or unexpected
 is denied (fail closed). Merging is always denied.
 """
 import json
@@ -22,21 +23,14 @@ GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"
 # Branch names: <type>/<kebab-slug>, never agent/. Always checked with fullmatch.
 BRANCH_RE = re.compile(r"\A(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*\Z")
 BASES = {"main", "master"}
-PANE_RE = re.compile(r"\A%[0-9]+\Z")
 
-# workmux <sub>: read-only subcommands take any arguments.
-# merge/remove/rebase/rename/run/setup/config/update/sandbox/claude/... are denied:
-# they merge, delete, rewrite history, run arbitrary shell or change config.
-WORKMUX_READ = {"status", "list", "ls", "path", "capture", "wait"}
-# Flags `workmux add` may use. -p/-P/-e would inject the task into BOTH agent
-# panes, --with-changes moves files, --config/--agent/--remote swap the setup.
-# (-o is blocked globally by BAD_FLAGS; use --open-if-exists.)
-WORKMUX_ADD_FLAGS = {"-b", "--background", "--open-if-exists", "--dry-run"}
-WORKMUX_SEND_FLAGS = {"--wait"}
-WORKMUX_SEND_VALUE_FLAGS = {"--until", "--timeout"}
-
-# tmux: list panes (to find builder/debugger pane ids) and interrupt a worker.
-TMUX_SAFE_KEYS = {"Escape", "C-c"}
+# opencode run: only these agents, flags and exactly one prompt. The runner
+# always needs the user's approval; builder/debugger run on an approved plan.
+# --auto/--model/--file/--worktree/--continue/--fork are denied: they skip
+# approvals, swap the model, attach files or pick an unknown session/tree.
+OPENCODE_AGENTS = {"builder", "debugger", "runner"}
+OPENCODE_VALUE_FLAGS = {"--agent", "--title", "--session", "-s", "--format"}
+OPENCODE_FORMATS = {"default", "json"}
 
 # git push: always denied, whatever else the command looks like.
 PUSH_DENY_FLAGS = {"-f", "--force", "--force-with-lease", "--delete", "-d",
@@ -61,7 +55,7 @@ def deny(reason):
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": "architect-guard: " + reason +
-        " You are read-only. Delegate changes to the builder/debugger via workmux send."}}))
+        " You are read-only. Delegate the work to an OpenCode agent via opencode run."}}))
     sys.exit(0)
 
 
@@ -70,7 +64,7 @@ def ask():
         "hookEventName": "PreToolUse",
         "permissionDecision": "ask",
         "permissionDecisionReason":
-            "architect-guard: user approval required to push a branch / open a PR."}}))
+            "architect-guard: user approval required (push, PR, runner command)."}}))
     sys.exit(0)
 
 
@@ -171,87 +165,51 @@ def check_git(args):
         return None
     if sub == "worktree" and args[1:2] == ["list"]:
         return None
+    if sub == "switch":
+        # create or resume a <type>/<slug> branch; never main/master or other flags
+        rest = args[2:] if args[1:2] == ["-c"] else args[1:]
+        if len(rest) == 1 and BRANCH_RE.fullmatch(rest[0]):
+            return None
+        return "git switch is only allowed as: git switch [-c] <type>/<slug>"
     return "git %s is not read-only" % sub
 
 
-def check_workmux_add(args):
-    branch = None
+def check_opencode_run(args):
+    agent, prompts = None, 0
     i = 0
     while i < len(args):
         a = args[i]
-        if a == "--base":
-            if i + 1 >= len(args) or args[i + 1] not in BASES:
-                return "workmux add --base must be main or master"
-            i += 2
-            continue
-        if a.startswith("--base="):
-            if a[len("--base="):] not in BASES:
-                return "workmux add --base must be main or master"
+        name, sep, value = a.partition("=")
+        if name in OPENCODE_VALUE_FLAGS:
+            if not sep:
+                if i + 1 >= len(args):
+                    return "opencode run %s needs a value" % name
+                value = args[i + 1]
+                i += 1
+            if name == "--agent":
+                if agent is not None:
+                    return "opencode run --agent given twice"
+                agent = value
+            elif name == "--format" and value not in OPENCODE_FORMATS:
+                return "opencode run --format must be default or json"
         elif a.startswith("-"):
-            if a not in WORKMUX_ADD_FLAGS:
-                return "workmux add %s not allowed" % a
-        elif branch is None:
-            branch = a
+            return "opencode run %s is not allowed" % a
         else:
-            return "workmux add takes one branch"
+            prompts += 1
         i += 1
-    if branch is None or not BRANCH_RE.fullmatch(branch):
-        return "workmux add needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
-    return None
+    if agent not in OPENCODE_AGENTS:
+        return "opencode run needs --agent builder, debugger or runner"
+    if prompts != 1:
+        return "opencode run needs exactly one quoted prompt argument"
+    return ASK if agent == "runner" else None
 
 
-def check_workmux_send(args):
-    target = None
-    text = 0
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a in WORKMUX_SEND_VALUE_FLAGS:
-            i += 2
-            continue
-        if a.split("=", 1)[0] in WORKMUX_SEND_VALUE_FLAGS:
-            pass
-        elif a.startswith("-"):
-            if a not in WORKMUX_SEND_FLAGS:
-                return "workmux send %s not allowed" % a
-        elif target is None:
-            target = a
-        else:
-            text += 1
-        i += 1
-    if target is None or not PANE_RE.fullmatch(target):
-        return "workmux send must target a worker pane id like %12 (from tmux list-panes)"
-    if text != 1:
-        return "workmux send needs exactly one quoted prompt argument"
-    return None
-
-
-def check_workmux(args):
-    if not args:
-        return "bare workmux"
-    sub, rest = args[0], args[1:]
-    if sub in WORKMUX_READ:
+def check_opencode(args):
+    if args in (["--version"], ["-v"], ["debug", "agents"], ["reload"]):
         return None
-    if sub == "add":
-        return check_workmux_add(rest)
-    if sub == "send":
-        return check_workmux_send(rest)
-    if sub in {"open", "close"}:
-        return None if len(rest) == 1 and not rest[0].startswith("-") else \
-            "workmux %s takes exactly one worktree name" % sub
-    return "workmux %s not allowed" % sub
-
-
-def check_tmux(args):
-    if args[:1] == ["list-panes"]:
-        return None
-    if args[:1] == ["send-keys"]:
-        rest = args[1:]
-        if len(rest) >= 3 and rest[0] == "-t" and PANE_RE.fullmatch(rest[1]) \
-                and set(rest[2:]) <= TMUX_SAFE_KEYS:
-            return None
-        return "tmux send-keys only allows -t <%pane> Escape/C-c"
-    return "tmux %s not allowed" % (args[0] if args else "")
+    if args[:1] == ["run"]:
+        return check_opencode_run(args[1:])
+    return "opencode: only run (builder/debugger/runner), reload, --version and debug agents"
 
 
 def check(seg):
@@ -263,13 +221,8 @@ def check(seg):
         return "reading .env files is forbidden"
     if head == "git":
         return check_git(args)
-    if head == "workmux":
-        return check_workmux(args)
-    if head == "tmux":
-        return check_tmux(args)
-    if head == "printenv":
-        return None if args and set(args) <= {"TMUX", "TMUX_PANE"} else \
-            "printenv only for TMUX/TMUX_PANE"
+    if head == "opencode":
+        return check_opencode(args)
     if head == "gh":
         return check_gh(args)
     if head in READ_ONLY:
@@ -293,7 +246,7 @@ def main():
                 deny(decision + ".")
         if asking:
             if len(segs) != 1:
-                deny("a push or PR-create command must run alone, without pipes, && or ;.")
+                deny("a push, PR-create or runner command must run alone, without pipes, && or ;.")
             ask()
     except SystemExit:
         raise
