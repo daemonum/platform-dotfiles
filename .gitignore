@@ -4,3 +4,5 @@
 zsh/.config/zsh/.zhistory
 zsh/.config/zsh/.zcompdump*
 __pycache__/
+# OpenCode runtime state: never commit
+opencode/.config/opencode/service.json
