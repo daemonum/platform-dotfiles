@@ -20,9 +20,9 @@ GIT_READ = {"status", "diff", "log", "show", "rev-parse", "merge-base",
 GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"}
 
 # Branch names: <type>/<kebab-slug>, never agent/. Always checked with fullmatch.
-BRANCH_RE = re.compile(r"(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*")
+BRANCH_RE = re.compile(r"\A(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*\Z")
 BASES = {"main", "master"}
-PANE_RE = re.compile(r"^%[0-9]+$")
+PANE_RE = re.compile(r"\A%[0-9]+\Z")
 
 # workmux <sub>: read-only subcommands take any arguments.
 # merge/remove/rebase/rename/run/setup/config/update/sandbox/claude/... are denied:
@@ -219,7 +219,7 @@ def check_workmux_send(args):
         else:
             text += 1
         i += 1
-    if target is None or not PANE_RE.match(target):
+    if target is None or not PANE_RE.fullmatch(target):
         return "workmux send must target a worker pane id like %12 (from tmux list-panes)"
     if text != 1:
         return "workmux send needs exactly one quoted prompt argument"
@@ -247,7 +247,7 @@ def check_tmux(args):
         return None
     if args[:1] == ["send-keys"]:
         rest = args[1:]
-        if len(rest) >= 3 and rest[0] == "-t" and PANE_RE.match(rest[1]) \
+        if len(rest) >= 3 and rest[0] == "-t" and PANE_RE.fullmatch(rest[1]) \
                 and set(rest[2:]) <= TMUX_SAFE_KEYS:
             return None
         return "tmux send-keys only allows -t <%pane> Escape/C-c"

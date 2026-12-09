@@ -69,6 +69,9 @@ DENY = [
     "workmux send feature-x 'do it'", "workmux send %12",
     "workmux send %12 a b", "workmux send %12 --file task.md",
     "workmux send %12 --skill worktree x",
+    # pane ids are matched exactly: a stray newline inside quotes is a different token
+    "workmux send '%12\n' 'do it'", "workmux send '%12\n'",
+    "tmux send-keys -t '%12\n' Escape",
     # destructive or arbitrary-shell workmux subcommands
     "workmux merge feature-x", "workmux remove feature-x", "workmux rebase feature-x",
     "workmux run feature-x -- rm -rf .", "workmux setup", "workmux config edit",
