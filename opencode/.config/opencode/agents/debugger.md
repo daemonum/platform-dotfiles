@@ -3,18 +3,7 @@ description: Runs tests and linter, fixes failures and bugs only
 mode: primary
 model: opencode-go/deepseek-v4.1-flash
 permission:
-  edit:
-    "*": allow
-    # repo-specific agent/tool config is the human's, not the agent's
-    "*.claude/*": deny
-    "*.opencode/*": deny
-    "*opencode.json*": deny
-    "*CLAUDE.md": deny
-    "*AGENTS.md": deny
-    "*.git/*": deny
-    "*.githooks/*": deny
-    "*.husky/*": deny
-    "*.pre-commit-config.yaml": deny
+  edit: allow
   webfetch: allow
   external_directory: deny
   bash:
@@ -51,14 +40,6 @@ permission:
     "helm uninstall*": deny
     "talosctl*": deny
     "flux*": deny
-    # repo-specific agent/tool config is the human's (read with the read tool instead)
-    "*.claude/*": deny
-    "*.opencode/*": deny
-    "*opencode.json*": deny
-    "*CLAUDE.md*": deny
-    "*AGENTS.md*": deny
-    "*.git/hooks*": deny
-    "*core.hooksPath*": deny
     # destructive / exfil
     "rm -rf*": deny
     "sudo*": deny
