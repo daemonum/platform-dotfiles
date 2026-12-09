@@ -66,3 +66,13 @@ alias k='kubectl'
 alias h='helm'
 alias kctx='kubectl config use-context'
 alias kns='kubectl config set-context --current --namespace'
+# =========================================================
+# >> AGENT WORKFLOW
+# =========================================================
+
+# Claude as read-only Architect: plans, drives OpenCode workers via herdr,
+# reviews through the reviewer subagent. Run it inside a herdr pane.
+architect() {
+    claude --append-system-prompt "$(<"$HOME/.claude/architect.md")" \
+           --settings "$HOME/.claude/architect-settings.json" "$@"
+}
