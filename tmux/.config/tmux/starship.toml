@@ -1,0 +1,21 @@
+"$schema" = 'https://starship.rs'
+
+# Rendered only by tmux (git-status.sh); no shell prompt escaping involved.
+add_newline = false
+format = ""
+
+[git_branch]
+symbol = "\uf418 \uf418 "
+format = "[$symbol$branch]($style)"
+style = "bold white"
+
+[git_status]
+format = "$untracked$stashed$modified$staged$renamed$deleted$conflicted"
+# Starship calls ANSI magenta "purple"; "magenta" is not a valid Starship colour.
+untracked = "[\uf128 ${count}](bold purple) "
+stashed = "[\uf487 ${count}](bold cyan) "
+modified = "[\uf044 ${count}](bold yellow) "
+staged = "[\uf067 ${count}](bold green) "
+renamed = "[\uf061 ${count}](bold blue) "
+deleted = "[\uf1f8 ${count}](bold red) "
+conflicted = "[\uf071 ${count}](bold red) "
