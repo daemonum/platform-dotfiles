@@ -39,6 +39,10 @@
       "Bash(gh pr checks:*)",
       "Bash(gh pr status:*)"
     ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(gh pr create:*)"
+    ],
     "deny": [
       "Edit",
       "Write",
