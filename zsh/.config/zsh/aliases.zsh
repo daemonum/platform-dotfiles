@@ -66,3 +66,8 @@ alias k='kubectl'
 alias h='helm'
 alias kctx='kubectl config use-context'
 alias kns='kubectl config set-context --current --namespace'
+
+# Claude as read-only architect (planner only, guarded Bash); plain claude stays a normal assistant.
+architect() {
+    claude --settings "$HOME/.claude/architect-settings.json" --append-system-prompt "$(<"$HOME/.claude/architect.md")" "$@"
+}

@@ -44,26 +44,10 @@
       "Bash(gh pr create:*)"
     ],
     "deny": [
-      "Edit",
-      "Write",
-      "NotebookEdit",
       "Read(**/.env)",
       "Read(**/.env.*)",
       "Read(**/*.tfstate)",
       "Read(**/*.tfstate.*)"
-    ]
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/usr/bin/python3 -I \"$HOME/.claude/hooks/architect-guard.py\""
-          }
-        ]
-      }
     ]
   }
 }
