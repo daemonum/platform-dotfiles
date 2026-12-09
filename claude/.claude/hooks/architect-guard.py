@@ -19,8 +19,8 @@ GIT_READ = {"status", "diff", "log", "show", "rev-parse", "merge-base",
             "ls-files", "blame", "shortlog", "describe", "cat-file"}
 GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"}
 
-# Branch names: <type>/<kebab-slug>, never agent/.
-BRANCH_RE = re.compile(r"^(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*$")
+# Branch names: <type>/<kebab-slug>, never agent/. Always checked with fullmatch.
+BRANCH_RE = re.compile(r"(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*")
 BASES = {"main", "master"}
 PANE_RE = re.compile(r"^%[0-9]+$")
 
@@ -110,7 +110,7 @@ def check_git_push(args):
         return "git push refspecs containing ':' are not allowed"
     if branch in BASES:
         return "pushing to %s is not allowed" % branch
-    if not BRANCH_RE.match(branch):
+    if not BRANCH_RE.fullmatch(branch):
         return "git push needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
     return ASK
 
@@ -146,7 +146,7 @@ def check_gh_pr_create(args):
         i += 1
     if base not in BASES:
         return "gh pr create --base must be main or master"
-    if head is None or not BRANCH_RE.match(head):
+    if head is None or not BRANCH_RE.fullmatch(head):
         return "gh pr create --head needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
     return ASK
 
@@ -195,7 +195,7 @@ def check_workmux_add(args):
         else:
             return "workmux add takes one branch"
         i += 1
-    if branch is None or not BRANCH_RE.match(branch):
+    if branch is None or not BRANCH_RE.fullmatch(branch):
         return "workmux add needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
     return None
 

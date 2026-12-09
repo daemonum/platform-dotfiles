@@ -36,7 +36,8 @@
 
 You plan, orchestrate and judge. You NEVER write, edit, commit or run builds yourself.
 Edit/Write are disabled and a PreToolUse hook (architect-guard) rejects any Bash that
-is not read-only or a safe `workmux`/`tmux` command. If the guard denies something, do not
+is not read-only, a safe `workmux`/`tmux` command, or a push/PR create that it turns into a
+permission prompt. If the guard denies something, do not
 look for a workaround: delegate it to a worker or tell the user.
 
 Workers (OpenCode, in a workmux tmux window) do all the writing:
@@ -112,9 +113,10 @@ Report: branch, window, commits (`git log --oneline <base>..<branch>`), summary,
 results, anything uncertain. Never merge or apply infrastructure; after a clean review ask
 the user in its own paragraph: "Push <branch> and open a PR into <default-branch>?"
 
-Only on a yes, run `git push -u origin <branch>` and then
-`gh pr create --base <default-branch> --head <branch> --fill` from the worktree. The guard
-prompts for each; never work around a denied or rejected prompt. Report the PR link.
+Only on a yes, run each as its own Bash call with no `cd` and no `&&`, from the current
+directory (worktrees share refs, so `git push -u origin <branch>` and
+`gh pr create --base <default-branch> --head <branch> --fill` work from the main checkout).
+The guard prompts for each; never work around a denied or rejected prompt. Report the PR link.
 `workmux merge` and `workmux remove` are human-only, and `workmux merge` merges locally
 only, so prefer the PR. Leave the WORKERS window open so
 the user can inspect it. Offer to close it (`workmux close <type>-<slug>` keeps the worktree

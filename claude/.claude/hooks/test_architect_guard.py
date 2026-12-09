@@ -49,6 +49,7 @@ ASK = [
     "git push --set-upstream origin fix/login-redirect",
     "gh pr create --base main --head fix/x --fill",
     "gh pr create --base main --head docs/y --title t --body b",
+    "gh pr create --base=main --head=feature/x --fill",
     "gh pr create --base master --head feature/login --draft -t t -b b",
 ]
 
@@ -84,6 +85,13 @@ DENY = [
     "git push -u origin feature/x:main", "git push -u upstream feature/x",
     "git push -u origin agent/x", "git push -u origin feature/x extra",
     "git push -u origin feature/x --tags", "git push --mirror origin",
+    "git push -u origin +feature/x",
+    "git push --force-with-lease=x -u origin feature/x",
+    "cd /x && git push -u origin feature/x",
+    "git push -u origin 'feature/x\n'",
+    # branch matching is exact: no stray newline can smuggle a branch through
+    "gh pr create --base main --head o:feature/x",
+    "gh pr create --base main --head 'feature/x\n' --fill",
     # PRs may only be created into main/master with a sanctioned branch
     "gh pr create --base develop --head feature/x",
     "gh pr create --base main --head main",
@@ -91,6 +99,8 @@ DENY = [
     "gh pr create --base main --head feature/x --repo o/r",
     "gh pr create --base main --head feature/x -R o/r",
     "gh pr create --base main --head feature/x --body-file b.md",
+    "gh pr create --base main --head feature/x --title=t",
+    "gh pr create --base main --head feature/x --",
     # merging/closing/etc. stay denied
     "gh pr merge 3", "gh pr close 3", "gh pr edit 3",
     "gh pr reopen 3", "gh pr comment 3", "gh pr review 3", "gh repo delete x",
