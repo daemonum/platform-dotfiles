@@ -18,7 +18,6 @@ Steps. Prefix every Bash call with `cd <worktree> &&` (`git -C` is blocked by th
    - OpenTofu: `tofu fmt -check -recursive`, `tofu validate` (only if already initialised), `tflint`
    - Kubernetes manifests: `kubeconform -strict -summary <paths>`
    - shell: `shellcheck <files>`; GitHub Actions: `actionlint`
-   - the project's own test/lint command only if it is read-only.
    Report any gate you skipped and why.
 5. Commits: Conventional Commits, branch `<type>/<slug>`, nothing on main.
 
