@@ -9,3 +9,4 @@
 - `workmux setup` refuses to run without an interactive TTY; install the OpenCode status plugin manually from the matching release tag (`resources/opencode/v2/workmux-status/`).
 - `workmux add -p` injects the prompt into EVERY pane running an agent; with builder+debugger in one window, send tasks per pane with `workmux send <%pane-id>`.
 - workmux `send --wait` fails with `agent_status_unknown` on a fresh OpenCode (no status until its first turn); send a warm-up without `--wait` first. `workmux wait` is per worktree, not per pane.
+- workmux merge merges locally only, into the branch checked out in the main worktree, and with no argument merges the current branch; ship via a pushed branch + PR instead.

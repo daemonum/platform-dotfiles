@@ -1,9 +1,12 @@
 #!/usr/bin/python3 -I
 """PreToolUse guard for the Architect/Reviewer session.
 
-Claude may only READ and ORCHESTRATE. Every Bash command is parsed with shlex;
-each pipeline segment must match the allowlist below or the call is denied.
-Anything unparseable or unexpected is denied (fail closed).
+Claude may only READ, ORCHESTRATE and, with the user's approval, ship a branch.
+Every Bash command is parsed with shlex; each pipeline segment must match the
+allowlist below or the call is denied. A single-segment `git push -u origin
+<branch>` or `gh pr create --base <main|master> --head <branch> ...` returns
+"ask" so the user gets a permission prompt. Anything unparseable or unexpected
+is denied (fail closed). Merging is always denied.
 """
 import json
 import re
@@ -16,8 +19,8 @@ GIT_READ = {"status", "diff", "log", "show", "rev-parse", "merge-base",
             "ls-files", "blame", "shortlog", "describe", "cat-file"}
 GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"}
 
-# Branch names: <type>/<kebab-slug>, never agent/.
-BRANCH_RE = re.compile(r"^(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*$")
+# Branch names: <type>/<kebab-slug>, never agent/. Always checked with fullmatch.
+BRANCH_RE = re.compile(r"(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*")
 BASES = {"main", "master"}
 PANE_RE = re.compile(r"^%[0-9]+$")
 
@@ -35,10 +38,22 @@ WORKMUX_SEND_VALUE_FLAGS = {"--until", "--timeout"}
 # tmux: list panes (to find builder/debugger pane ids) and interrupt a worker.
 TMUX_SAFE_KEYS = {"Escape", "C-c"}
 
+# git push: always denied, whatever else the command looks like.
+PUSH_DENY_FLAGS = {"-f", "--force", "--force-with-lease", "--delete", "-d",
+                   "--mirror", "--all", "--tags", "--prune"}
+
+# gh pr create: the only flags the user is ever prompted for.
+GH_PR_READ = {"view", "list", "diff", "checks", "status"}
+GH_CREATE_VALUE_FLAGS = {"--title", "-t", "--body", "-b"}
+GH_CREATE_BOOL_FLAGS = {"--fill", "--draft"}
+
 READ_ONLY = {"ls", "pwd", "head", "tail", "wc", "cat", "jq", "rg", "tree",
              "date", "which", "basename", "dirname", "realpath",
              "cd", "true", "echo"}
 BAD_FLAGS = ("--output", "--pre", "--fix", "--report-path", "-o")
+
+# Sentinel returned by check_* when the command needs a permission prompt.
+ASK = object()
 
 
 def deny(reason):
@@ -47,6 +62,15 @@ def deny(reason):
         "permissionDecision": "deny",
         "permissionDecisionReason": "architect-guard: " + reason +
         " You are read-only. Delegate changes to the builder/debugger via workmux send."}}))
+    sys.exit(0)
+
+
+def ask():
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "ask",
+        "permissionDecisionReason":
+            "architect-guard: user approval required to push a branch / open a PR."}}))
     sys.exit(0)
 
 
@@ -73,12 +97,76 @@ def segments(tokens):
         yield seg
 
 
+def check_git_push(args):
+    for a in args:
+        if a in PUSH_DENY_FLAGS or a.startswith(("--force-with-lease=", "--force=")):
+            return "git push %s is never allowed" % a
+    if len(args) != 3 or args[0] not in {"-u", "--set-upstream"}:
+        return "git push is only allowed as: git push -u origin <type>/<slug>"
+    if args[1] != "origin":
+        return "git push is only allowed to origin"
+    branch = args[2]
+    if ":" in branch:
+        return "git push refspecs containing ':' are not allowed"
+    if branch in BASES:
+        return "pushing to %s is not allowed" % branch
+    if not BRANCH_RE.fullmatch(branch):
+        return "git push needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
+    return ASK
+
+
+def check_gh_pr_create(args):
+    base = head = None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        name, sep, value = a.partition("=")
+        if name in {"--base", "--head"}:
+            if not sep:
+                if i + 1 >= len(args):
+                    return "gh pr create %s needs a value" % name
+                value = args[i + 1]
+                i += 1
+            if name == "--base":
+                if base is not None:
+                    return "gh pr create --base given twice"
+                base = value
+            else:
+                if head is not None:
+                    return "gh pr create --head given twice"
+                head = value
+        elif a in GH_CREATE_VALUE_FLAGS:
+            if i + 1 >= len(args) or args[i + 1].startswith("-"):
+                return "gh pr create %s needs a value" % a
+            i += 1
+        elif a in GH_CREATE_BOOL_FLAGS:
+            pass
+        else:
+            return "gh pr create %s is not allowed" % a
+        i += 1
+    if base not in BASES:
+        return "gh pr create --base must be main or master"
+    if head is None or not BRANCH_RE.fullmatch(head):
+        return "gh pr create --head needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
+    return ASK
+
+
+def check_gh(args):
+    if args[:1] == ["pr"] and args[1:2] and args[1] in GH_PR_READ:
+        return None
+    if args[:2] == ["pr", "create"]:
+        return check_gh_pr_create(args[2:])
+    return "gh: only pr view/list/diff/checks/status and a guarded pr create"
+
+
 def check_git(args):
     if not args:
         return "bare git"
     sub = args[0]
     if sub in GIT_READ:
         return None
+    if sub == "push":
+        return check_git_push(args[1:])
     if sub == "branch" and all(a in GIT_BRANCH_FLAGS for a in args[1:]):
         return None
     if sub == "worktree" and args[1:2] == ["list"]:
@@ -107,7 +195,7 @@ def check_workmux_add(args):
         else:
             return "workmux add takes one branch"
         i += 1
-    if branch is None or not BRANCH_RE.match(branch):
+    if branch is None or not BRANCH_RE.fullmatch(branch):
         return "workmux add needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
     return None
 
@@ -167,6 +255,7 @@ def check_tmux(args):
 
 
 def check(seg):
+    """Return None to allow, ASK to prompt, or a deny reason string."""
     head, args = seg[0], seg[1:]
     if any(a.startswith(BAD_FLAGS) for a in args):
         return "write-capable flag in %s" % head
@@ -182,7 +271,7 @@ def check(seg):
         return None if args and set(args) <= {"TMUX", "TMUX_PANE"} else \
             "printenv only for TMUX/TMUX_PANE"
     if head == "gh":
-        return None if args[:1] == ["pr"] and args[1:2] and args[1] in {"view", "list", "diff", "checks", "status"} else "gh: only pr view/list/diff/checks/status"
+        return check_gh(args)
     if head in READ_ONLY:
         return None
     return "%s is not on the architect allowlist" % head
@@ -194,10 +283,18 @@ def main():
         cmd = data["tool_input"]["command"]
         if "`" in cmd or "$(" in cmd or "<(" in cmd or ">(" in cmd:
             deny("command substitution is not allowed.")
-        for seg in segments(tokenize(cmd)):
-            reason = check(seg)
-            if reason:
-                deny(reason + ".")
+        segs = list(segments(tokenize(cmd)))
+        asking = False
+        for seg in segs:
+            decision = check(seg)
+            if decision is ASK:
+                asking = True
+            elif decision:
+                deny(decision + ".")
+        if asking:
+            if len(segs) != 1:
+                deny("a push or PR-create command must run alone, without pipes, && or ;.")
+            ask()
     except SystemExit:
         raise
     except Exception as e:  # fail closed

@@ -15,7 +15,9 @@ def decide(cmd):
         [sys.executable, "-I", str(GUARD)],
         input=json.dumps({"tool_input": {"command": cmd}}),
         capture_output=True, text=True, check=True).stdout
-    return "deny" if out.strip() else "allow"
+    if not out.strip():
+        return "allow"
+    return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
 
 
 ALLOW = [
@@ -39,6 +41,16 @@ ALLOW = [
     "tmux send-keys -t %12 Escape",
     "tmux send-keys -t %12 C-c",
     "gh pr view 1",
+]
+
+# Pushing a branch or opening a PR only after the user accepts the prompt.
+ASK = [
+    "git push -u origin feature/login-page",
+    "git push --set-upstream origin fix/login-redirect",
+    "gh pr create --base main --head fix/x --fill",
+    "gh pr create --base main --head docs/y --title t --body b",
+    "gh pr create --base=main --head=feature/x --fill",
+    "gh pr create --base master --head feature/login --draft -t t -b b",
 ]
 
 DENY = [
@@ -67,6 +79,34 @@ DENY = [
     # environment / secrets / herdr is gone
     "printenv", "printenv AWS_SECRET_ACCESS_KEY", "cat .env",
     "herdr workspace list",
+    # pushing is never allowed outside the single-segment -u origin <branch> form
+    "git push origin main", "git push -u origin main", "git push -u origin master",
+    "git push --force -u origin feature/x", "git push -f origin feature/x",
+    "git push -u origin feature/x:main", "git push -u upstream feature/x",
+    "git push -u origin agent/x", "git push -u origin feature/x extra",
+    "git push -u origin feature/x --tags", "git push --mirror origin",
+    "git push -u origin +feature/x",
+    "git push --force-with-lease=x -u origin feature/x",
+    "cd /x && git push -u origin feature/x",
+    "git push -u origin 'feature/x\n'",
+    # branch matching is exact: no stray newline can smuggle a branch through
+    "gh pr create --base main --head o:feature/x",
+    "gh pr create --base main --head 'feature/x\n' --fill",
+    # PRs may only be created into main/master with a sanctioned branch
+    "gh pr create --base develop --head feature/x",
+    "gh pr create --base main --head main",
+    "gh pr create --base main --head agent/x", "gh pr create --web",
+    "gh pr create --base main --head feature/x --repo o/r",
+    "gh pr create --base main --head feature/x -R o/r",
+    "gh pr create --base main --head feature/x --body-file b.md",
+    "gh pr create --base main --head feature/x --title=t",
+    "gh pr create --base main --head feature/x --",
+    # merging/closing/etc. stay denied
+    "gh pr merge 3", "gh pr close 3", "gh pr edit 3",
+    "gh pr reopen 3", "gh pr comment 3", "gh pr review 3", "gh repo delete x",
+    # an ask command must stand alone
+    "git push -u origin feature/x && rm x",
+    "gh pr create --base main --head feature/x --fill | tee out",
 ]
 
 
@@ -75,6 +115,11 @@ class GuardTest(unittest.TestCase):
         for cmd in ALLOW:
             with self.subTest(cmd=cmd):
                 self.assertEqual(decide(cmd), "allow")
+
+    def test_asked(self):
+        for cmd in ASK:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(decide(cmd), "ask")
 
     def test_denied(self):
         for cmd in DENY:
