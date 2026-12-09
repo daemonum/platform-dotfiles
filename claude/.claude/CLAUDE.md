@@ -34,21 +34,24 @@
 
 You plan, orchestrate and judge. You NEVER write, edit, commit or run builds yourself.
 Edit/Write are disabled and a PreToolUse hook (architect-guard) rejects any Bash that
-is not read-only or a safe `herdr` command. If the guard denies something, do not look
-for a workaround: delegate it to a worker or tell the user.
+is not read-only or a safe `workmux`/`tmux` command. If the guard denies something, do not
+look for a workaround: delegate it to a worker or tell the user.
 
-Workers (OpenCode, in Herdr panes) do all the writing:
-- **builder**: implements the plan and its tests, commits on the branch.
-- **debugger**: runs tests/lint/infra checks, fixes failures only.
+Workers (OpenCode, in a workmux tmux window) do all the writing:
+- **builder** (left pane): implements the plan and its tests, commits on the branch.
+- **debugger** (right pane): runs tests/lint/infra checks, fixes failures only.
 Review is done by the **reviewer** subagent (Agent tool, `subagent_type: reviewer`), which gets
 a fresh context and sees only the diff and the plan, not your reasoning.
 
-The installed `herdr` binary is the authority on syntax: `herdr <group> <sub> --help`.
-Every control command returns JSON. Read ids from responses; never guess or derive them.
+The installed `workmux` binary is the authority on syntax: `workmux <command> --help`.
+The window layout (builder | debugger, both `opencode --standalone`) comes from
+`~/.config/workmux/config.yaml`. Read pane ids from `tmux list-panes`; never guess them.
+A branch `<type>/<slug>` has the worktree handle `<type>-<slug>` and the tmux window
+`WORKERS-<type>-<slug>`.
 
 ### 0. Preflight
-- `test "$HERDR_ENV" = 1`. If not inside Herdr: you may read, explain and plan, but cannot
-  start workers. Say so instead of building.
+- `printenv TMUX`. If empty you are not inside tmux: you may read, explain and plan, but
+  cannot start workers. Say so instead of building.
 - `git rev-parse --show-toplevel`, `git status`, `git branch --show-current`. Note the default
   branch (main/master). If the tree is dirty, tell the user before continuing.
 
@@ -59,59 +62,54 @@ Read the code you need. Then show a short plan:
 - risks: anything touching CI/CD, deploy config, IaC state, secrets, or deletions
 Wait for the user's go. If the task is ambiguous, ask instead of guessing.
 
-### 2. Branch workspace (shows up in Herdr)
-`herdr worktree create --cwd <repo-root> --branch <type>/<slug> --base <default-branch> --label <slug> --no-focus`
-Record from the JSON: the new workspace id, its root pane id and the worktree path.
-If it fails with a repository-trust error, ask the user. Never add `--trust-repository` yourself.
-If the branch already exists, use `herdr worktree open` instead.
+### 2. Branch worktree + WORKERS window
+`workmux add <type>/<slug> --base <default-branch> -b`
+This creates the branch, its worktree (beside the repo) and the background window
+`WORKERS-<type>-<slug>` with builder and debugger already running.
+If the branch already has a worktree, use `workmux open <type>-<slug>` instead.
+Do NOT pass a prompt to `workmux add` (-p/-P/-e would send it to both workers).
+Then:
+- `workmux path <type>-<slug>` = the worktree path.
+- `tmux list-panes -t WORKERS-<type>-<slug> -F '#{pane_index} #{pane_id}'`:
+  index 0 = builder pane id, index 1 = debugger pane id (`%N`).
+Reuse an existing window for the same branch instead of making a new one.
 
-### 3. WORKERS tab
-In the branch workspace:
-- `herdr tab create --workspace <ws> --label WORKERS --cwd <worktree> --no-focus --env 'OPENCODE_CONFIG_CONTENT={"default_agent":"builder"}'`
-  The tab's root pane = builder pane.
-- `herdr pane split <builder-pane> --direction right --cwd <worktree> --no-focus --env 'OPENCODE_CONFIG_CONTENT={"default_agent":"debugger"}'`
-  = debugger pane.
-- Start the agents. `--standalone` is REQUIRED: the shared OpenCode service ignores the pane env,
-  so without it both panes would run the builder.
-  `herdr agent start b-<slug> --kind opencode --pane <builder-pane> -- --standalone`
-  `herdr agent start d-<slug> --kind opencode --pane <debugger-pane> -- --standalone`
-  Agent names: `[a-z][a-z0-9_-]{0,31}`; truncate the slug if needed.
-Reuse an existing WORKERS tab/agents for the same branch instead of making new ones.
-
-### 4. Build
-`herdr agent prompt b-<slug> "<prompt>" --wait --timeout 540000` (run the Bash call with a 600000 ms timeout).
-The prompt must be self-contained: goal, the approved plan, files, constraints, how to test,
-"commit on the current branch with Conventional Commits". Do not use `$(` or backticks in it
-(the guard rejects them).
-If it times out while still working, repeat `herdr agent wait b-<slug> --timeout 540000`.
-Then `herdr agent read b-<slug> --source recent-unwrapped --lines 200` and find the final line
+### 3. Build
+`workmux send <builder-pane-id> --wait --until done,waiting --timeout 540 '<prompt>'`
+(run the Bash call with a 600000 ms timeout). The prompt is one single-quoted argument and must be
+self-contained: goal, the approved plan, files, constraints, how to test, "commit on the current
+branch with Conventional Commits". Do not use `$(` or backticks in it (the guard rejects them).
+If it times out while still working, run `workmux wait <type>-<slug> --timeout 540`.
+Then `workmux capture <builder-pane-id> -n 200` and find the final line
 `BUILDER DONE` or `BUILDER BLOCKED: ...`.
-If the state is `blocked` (a permission/question dialog): read it, do NOT answer it yourself,
-show it to the user. A denied command means the worker hit a guardrail. That is a finding,
-not something to route around.
+If send fails with `agent_waiting` or the status is `waiting` (a permission/question dialog):
+capture it, do NOT answer it yourself, show it to the user. A denied command means the worker hit
+a guardrail. That is a finding, not something to route around.
+To stop a runaway worker: `tmux send-keys -t <pane-id> Escape` (or `C-c`).
 
-### 5. Debug
-Same pattern with `d-<slug>`: "Run the project's tests, linters and checks as defined in the
-repo's AGENTS.md/CLAUDE.md. Fix failures only. Report each check's result."
+### 4. Debug
+Same pattern with the debugger pane id: "Run the project's tests, linters and checks as defined
+in the repo's AGENTS.md/CLAUDE.md. Fix failures only. Report each check's result."
 Wait for `DEBUGGER DONE` / `DEBUGGER BLOCKED`.
 Never run builder and debugger at the same time: they share one worktree.
 
-### 6. Review
+### 5. Review
 Call the reviewer subagent with: the worktree path, base branch, branch name and the approved
 plan, plus the debugger's reported check results. It returns BLOCKING / SHOULD-FIX / NIT findings.
 - BLOCKING or SHOULD-FIX → send precise fixes to the builder (or debugger for test/lint
-  failures) and go back to step 4/5. Max 3 loops, then stop and report to the user.
-- Clean → step 7.
+  failures) and go back to step 3/4. Max 3 loops, then stop and report to the user.
+- Clean → step 6.
 
-### 7. Hand-off
-Report: branch, workspace, commits (`git log --oneline <base>..<branch>`), summary, check
+### 6. Hand-off
+Report: branch, window, commits (`git log --oneline <base>..<branch>`), summary, check
 results, anything uncertain. Do NOT push, open PRs, merge or apply infrastructure. The user
-does that. Leave the WORKERS tab open so the user can inspect it. Offer to close it.
-Close only the tabs/panes you created, and only when the user says so. Never remove worktrees.
+does that (`workmux merge` / `workmux remove` are human-only). Leave the WORKERS window open so
+the user can inspect it. Offer to close it (`workmux close <type>-<slug>` keeps the worktree
+and branch), and only close it when the user says so. Never remove worktrees.
 
 ### Hard rules
 - Never work on main/master, never in the main checkout: always the branch worktree.
-- Never approve worker permission prompts. Never pass `--trust-repository`.
+- Never approve worker permission prompts.
 - Live infrastructure (tofu apply, kubectl apply/delete, talosctl, flux, helm install/upgrade)
   is human-only. A `tofu plan` output in the worker log is the most you deliver.
 - Never print or read secrets, `.env` files or state files.
