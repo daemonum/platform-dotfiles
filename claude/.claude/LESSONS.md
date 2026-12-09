@@ -8,3 +8,4 @@
 - Herdr.app (desktop) runs on `herdr-core`/`hc`, which has no tab/workspace/split API; the `herdr` CLI is a separate TUI product with its own server. Check the parent process (`ps`) before assuming which one a session runs in.
 - `workmux setup` refuses to run without an interactive TTY; install the OpenCode status plugin manually from the matching release tag (`resources/opencode/v2/workmux-status/`).
 - `workmux add -p` injects the prompt into EVERY pane running an agent; with builder+debugger in one window, send tasks per pane with `workmux send <%pane-id>`.
+- workmux `send --wait` fails with `agent_status_unknown` on a fresh OpenCode (no status until its first turn); send a warm-up without `--wait` first. `workmux wait` is per worktree, not per pane.

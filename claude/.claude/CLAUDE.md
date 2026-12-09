@@ -72,6 +72,10 @@ Then:
 - `workmux path <type>-<slug>` = the worktree path.
 - `tmux list-panes -t WORKERS-<type>-<slug> -F '#{pane_index} #{pane_id}'`:
   index 0 = builder pane id, index 1 = debugger pane id (`%N`).
+- Warm up both workers: a fresh OpenCode reports no status, and `send --wait` refuses it
+  (`agent_status_unknown`). Send each pane, WITHOUT `--wait`:
+  `workmux send <pane-id> 'Warm-up. Do not run any tools. Reply only with: READY'`
+  then `workmux status --json` until both pane ids show `done`.
 Reuse an existing window for the same branch instead of making a new one.
 
 ### 3. Build
@@ -79,7 +83,8 @@ Reuse an existing window for the same branch instead of making a new one.
 (run the Bash call with a 600000 ms timeout). The prompt is one single-quoted argument and must be
 self-contained: goal, the approved plan, files, constraints, how to test, "commit on the current
 branch with Conventional Commits". Do not use `$(` or backticks in it (the guard rejects them).
-If it times out while still working, run `workmux wait <type>-<slug> --timeout 540`.
+If it times out while still working, run `workmux wait <type>-<slug> --timeout 540`
+(it waits for the whole worktree; that works because the other worker is idle).
 Then `workmux capture <builder-pane-id> -n 200` and find the final line
 `BUILDER DONE` or `BUILDER BLOCKED: ...`.
 If send fails with `agent_waiting` or the status is `waiting` (a permission/question dialog):
