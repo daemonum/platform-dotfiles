@@ -1,2 +1,5 @@
 .DS_Store
 .secrets.d/
+# shell state: never commit (may contain secrets)
+zsh/.config/zsh/.zhistory
+zsh/.config/zsh/.zcompdump*
