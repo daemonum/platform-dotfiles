@@ -96,16 +96,6 @@ export NVM_DIR="$HOME/.nvm"
 # Load Zoxide for fast directory navigation.
 eval "$(zoxide init zsh)"
 
-# Rename tmux windows when the directory changes.
-if [ -n "$TMUX" ]; then
-  autoload -Uz add-zsh-hook
-  tmux_rename_window() {
-    tmux rename-window "$(~/.tmux/scripts/window-name.sh "$PWD")" 2>/dev/null
-  }
-  add-zsh-hook chpwd tmux_rename_window
-  tmux_rename_window # Run on shell startup.
-fi
-
 # Set the terminal title to the current directory.
 precmd() {
   print -Pn "\e]2;${PWD/#$HOME/~}\a"

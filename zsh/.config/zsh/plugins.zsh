@@ -19,6 +19,7 @@ zinit light zdharma-continuum/fast-syntax-highlighting
 
 # >> OH-MY-ZSH SNIPPETS
 zinit snippet OMZP::git
+ZSH_TMUX_FIXTERM=false
 zinit snippet OMZP::tmux
 zinit snippet OMZP::extract
 zinit snippet OMZP::colored-man-pages
