@@ -4,7 +4,7 @@
 - OpenCode TUI has no `--agent` flag (only `opencode run` does); select the agent via `OPENCODE_CONFIG_CONTENT={"default_agent":"..."}` + `--standalone`.
 - Global git hooks do nothing until `core.hooksPath` is set AND the hook files are executable (`chmod +x`); hooksPath also disables repo-local `.git/hooks` unless the global hook chains to them.
 - `claude --append-system-prompt-file` is not a listed CLI option; use `--append-system-prompt "$(<file)"`.
-- macOS herdr `pane run` rejects commands longer than the tty canonical line limit; send long prompts with `herdr agent prompt`, not `pane run`.
+- macOS herdr `pane run` and `agent start` reject commands longer than the tty canonical line limit; send long prompts with `herdr agent prompt`, not `pane run`.
 - Herdr.app (desktop) runs its terminals on `herdr-core`/`hc`, which has no tab/space/split API; layout goes through `herdr-app do …`. The `herdr` CLI is a separate TUI product with its own server. Check `$HC_TERMINAL_ID` vs `$HERDR_ENV` before assuming which one a session runs in (full guide: the `herdr` skill).
 - `workmux setup` refuses to run without an interactive TTY; install the OpenCode status plugin manually from the matching release tag (`resources/opencode/v2/workmux-status/`).
 - `workmux add -p` injects the prompt into EVERY pane running an agent; with builder+debugger in one window, send tasks per pane with `workmux send <%pane-id>`.

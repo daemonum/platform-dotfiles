@@ -13,7 +13,7 @@ Three separate products share the name. Using the wrong one is the most common m
 | **Herdr.app** (desktop) | `herdr-app` (`/opt/homebrew/bin` → `/Applications/Herdr.app`) | The window: spaces > tabs > panes, layouts, mods. Terminals live in hc. | `herdr-app --skill` |
 | **herdr** (TUI, older) | `herdr` (Homebrew) | Separate terminal multiplexer with its own server: workspaces `w1`, tabs `w1:t1`, panes `w1:p1` | `herdr --skill` |
 
-The app has no terminals of its own: it shows hc terminals. `hc` has **no layout API**; layout changes go through `herdr-app do ...`. The `herdr` TUI is unrelated to both and shares no IDs or commands.
+The app has no terminals of its own: it shows hc terminals. `hc` has **no layout API**; layout changes go through `herdr-app do ...`. The `herdr` TUI shares no IDs or state with `hc`; its `machine`, `agent` and `pane` commands are a separate tool with different syntax.
 
 ## Step 1: which one am I in?
 
@@ -25,7 +25,7 @@ echo "hc=${HC_TERMINAL_ID:-} herdr=${HERDR_ENV:-}"
 - `HERDR_ENV=1`: you are in the herdr TUI. Use `herdr` only.
 - Neither: not inside Herdr. Say so; don't drive the user's session from outside.
 
-If unsure, walk the parent processes (`ps -o pid=,ppid=,comm= -p <pid>`): `.../Herdr Core.app/.../herdr-core` means hc.
+The env check is the reliable test. If unsure, walk the parent processes (`ps -o pid=,ppid=,comm= -p <pid>`): any `comm` containing `herdr-core` (e.g. `~/.local/bin/herdr-core` or `.../Herdr Core.app/.../herdr-core`) means hc. The walk can dead-end at `launchd` for reparented programs.
 
 ## Step 2: read the live manual before anything non-trivial
 
@@ -64,7 +64,7 @@ hc run --bg --rm --no-notify --name build -- make test
 hc wait build                                  # returns its exit code
 ```
 
-`hc run` without `--bg` times out after 180 s (`--timeout S`) with exit 124 and prints `still running as tN`. The program keeps going: wait on that address, don't relaunch.
+`hc run` without `--bg` times out after 180 s (`--timeout S`) with exit 124 and prints `[hc] still running as tN`. The program keeps going: wait on that address, don't relaunch.
 
 **Remote machines** (`hc machine ls`): your Read/Edit tools only touch this Mac. Remote work goes through hc:
 `hc run --on vps --cwd /srv/app cargo test`, `hc exec --on vps git diff` (≤60 s, exact output), `hc file read|write|edit --on vps <path> [--old X --new Y]`.
@@ -107,11 +107,11 @@ herdr pane run <pane-id> "just test"; herdr pane wait-output <pane-id> --match "
 ```
 
 - Don't run bare `herdr` (it attaches the TUI). Don't call mutating groups without args to discover them (e.g. `herdr workspace create` runs with defaults). Discover with `herdr <group>` or `--help`.
-- On macOS, `pane run` rejects commands longer than the tty's line limit. Send long prompts with `herdr agent prompt`.
+- On macOS, `pane run` and `agent start` reject commands longer than the tty's line limit. Send long prompts with `herdr agent prompt`.
 - Its server is usually **not running** on this Mac (`herdr status`); the desktop app doesn't use it.
 
 ## This machine
 
-- Configs: `~/.config/herdr-core/config.toml` (hc: `draft_wait`, `wait_timeout`, `shell`, `notes`, `restore_screen`), templates in `~/.config/herdr-core/templates/<name>.md`, app home `~/.config/herdr-app/` (settings.json, keys.json, layouts/, mods/), TUI `~/.config/herdr/config.toml`.
+- Configs: default locations, created when a setting is changed — `~/.config/herdr-core/config.toml` (hc: `draft_wait`, `wait_timeout`, `shell`, `notes`, `restore_screen`), templates in `~/.config/herdr-core/templates/<name>.md`, TUI `~/.config/herdr/config.toml`. Only `~/.config/herdr-app/` exists now (settings.json, keys.json, layouts/, mods/).
 - hc bundle: `~/.local/share/herdr-core/active/Herdr Core.app`; macOS privacy grants belong to *Herdr Core*, not Herdr.app.
 - Codex must run with `--no-daemon` under hc, or its commands run outside hc.
