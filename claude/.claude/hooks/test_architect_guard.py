@@ -33,6 +33,14 @@ ALLOW = [
     "opencode run --agent=debugger --session ses_123 --format json 'Builder is stuck: fix the failing test.'",
     "opencode run --format=json --agent builder -s ses_9 'Fix: the review found X.'",
     "gh pr view 1",
+    # read-only helper CLIs
+    "hc ls",
+    "hc machine ls",
+    "hc run --help",
+    "herdr-app status",
+    "herdr agent list",
+    "herdr pane read pane-1",
+    "herdr --help",
 ]
 
 # Pushing a branch or opening a PR only after the user accepts the prompt.
@@ -56,6 +64,12 @@ DENY = [
     "git switch -c agent/thing", "git switch -c Feature/Thing", "git switch main",
     "git switch -c fix/x main", "git switch --detach fix/x", "git switch -",
     "git switch -c 'fix/x\n'",
+    # destructive branch flags and forced/reset switches
+    "git branch -D x", "git branch -d x", "git branch --delete x",
+    "git branch -m x", "git branch -f main HEAD",
+    "git switch -f fix/x", "git switch --discard-changes fix/x", "git switch -C fix/x",
+    # helper CLIs: only read-only subcommands
+    "hc run x", "hc send t1 hi", "herdr-app do tab.new", "herdr", "herdr-app",
     # opencode: only run with a known agent, allowed flags and one prompt
     "opencode run 'do it'", "opencode run --agent build 'do it'",
     "opencode run --agent builder", "opencode run --agent builder a b",
