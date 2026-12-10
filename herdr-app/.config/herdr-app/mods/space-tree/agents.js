@@ -331,7 +331,7 @@ export class AgentList {
         .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
       const choices = helperChoices();
       return [header, ...(open ? members.flatMap(({ agent: a }) => {
-        const kids = helpers.get(a.address);
+        const kids = helpers.get(a.address) ?? [];
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
         const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;

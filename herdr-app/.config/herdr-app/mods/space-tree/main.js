@@ -104,9 +104,8 @@ export default class SheetSide extends View {
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
     const active = allSpaces.find(s => s.active)?.id;
-    if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
+    if (active !== this.revealed || this.narrow !== narrow) {
       this.revealed = active;
-      this.revealedAt = this.spaces.activeAt;
       this.narrow = narrow;
       this.revealSpace();
     }

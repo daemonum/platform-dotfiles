@@ -645,6 +645,7 @@ export class SpaceList {
     this.tree.order = [];
     if (!collapsed) this.tree.begin();
     const out = this.grouped(t, collapsed, sp, ms, colors);
+    // Rail mode skips publish: the last expanded order stays in effect.
     if (!collapsed) this.tree.publish();
     return out;
   }

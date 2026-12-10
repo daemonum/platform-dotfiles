@@ -21,6 +21,7 @@ export class SpaceTree {
     this.agents = list;
     this.listed = new Map(list.map(a => [a.address, a.status]));
     this.families = helperFamilies(terminals(), this.listed);
+    this.panes = new Map(panes().filter(p => p.terminal).map(p => [p.pane, p.branch]));
     // A helper that reports a status shows under its parent in the parent's space, and is not
     // shown if that space is not drawn (same as the shipped list).
     this.nested = new Set(list.flatMap(a => (this.families.get(a.address) ?? []).map(k => k.terminal.address)));
@@ -30,12 +31,11 @@ export class SpaceTree {
   rows(t, { w, g }) {
     const list = this.agents.filter(a => a.space === w.id && !this.nested.has(a.address));
     if (!list.length) return [];
-    const branches = new Map(panes().filter(p => p.terminal).map(p => [p.pane, p.branch]));
     const spaceBranch = g?.branch ?? w.branch ?? null;
     const direct = [];
     const grouped = new Map();
     for (const a of list) {
-      const branch = branches.get(a.pane) ?? null;
+      const branch = this.panes.get(a.pane) ?? null;
       if (!branch || branch === "main" || branch === "master" || branch === spaceBranch) direct.push(a);
       else {
         if (!grouped.has(branch)) grouped.set(branch, []);
@@ -72,7 +72,7 @@ export class SpaceTree {
       .rounded(7).when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip([a.space_name, a.tab_name, a.pane_name].filter(Boolean).join(" · "))
       .on_click(() => run("agent.focus", { terminal: a.address }))
-      .when(Boolean(pic), el => el.child(div().flex_none().child(pic)
+      .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
       .child(div().flex_1().min_w(0).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground)
         .child(a.pane_name || a.title || a.program?.name || a.address))
