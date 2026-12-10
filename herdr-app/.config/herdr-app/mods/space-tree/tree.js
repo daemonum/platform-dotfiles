@@ -11,6 +11,10 @@ import { appIcon, helperChoices, helperFamilies, mark, saveHelperChoices, urgenc
 const BASE = 8;
 const STEP = 16;
 const pad = level => BASE + level * STEP;
+// Name text takes the status colour; idle (or no status) keeps the focus-based default.
+const nameColor = (t, status, focused) => status === "working" || status === "blocked" || status === "done"
+  ? t[status]
+  : focused ? t.foreground : t.muted;
 
 export class SpaceTree {
   constructor() {
@@ -118,7 +122,7 @@ export class SpaceTree {
       .on_click(() => run("agent.focus", { terminal: a.address }))
       .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
-      .child(div().flex_1().min_w(0).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground)
+      .child(div().flex_1().min_w(0).truncate().text_color(nameColor(t, a.status, a.focused))
         .child(a.pane_name || a.title || a.program?.name || a.address))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
@@ -140,7 +144,7 @@ export class SpaceTree {
         .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
       .when(Boolean(pic), el => el.child(div().mr(6).flex_none().child(pic)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(k.name || k.template || k.program?.name || k.address))
+      .child(div().flex_1().min_w(0).truncate().text_color(nameColor(t, status, false)).child(k.name || k.template || k.program?.name || k.address))
       .child(mark(t, status));
   }
 
