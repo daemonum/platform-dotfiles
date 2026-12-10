@@ -112,6 +112,6 @@ herdr pane run <pane-id> "just test"; herdr pane wait-output <pane-id> --match "
 
 ## This machine
 
-- Configs: default locations, created when a setting is changed — `~/.config/herdr-core/config.toml` (hc: `draft_wait`, `wait_timeout`, `shell`, `notes`, `restore_screen`), templates in `~/.config/herdr-core/templates/<name>.md`, TUI `~/.config/herdr/config.toml`. Only `~/.config/herdr-app/` exists now. Its user-owned files (`settings.json`, `keys.json`) live in the dotfiles repo as the stow package `herdr-app`; everything else there is written by Herdr, so personal layouts, mods, `programs.json` or `AGENTS.local.md` go in that package too, never the shipped ones.
+- Configs: default locations, created when a setting is changed — `~/.config/herdr-core/config.toml` (hc: `draft_wait`, `wait_timeout`, `shell`, `notes`, `restore_screen`), templates in `~/.config/herdr-core/templates/<name>.md`, TUI `~/.config/herdr/config.toml`. Only `~/.config/herdr-app/` exists now. Its user-owned files (`settings.json`, `keys.json`) live in the dotfiles repo as the stow package `herdr-app`; everything else there is shipped or written by Herdr, so personal layouts, mods, `programs.json` or `AGENTS.local.md` go in that package too, never the shipped ones.
 - hc bundle: `~/.local/share/herdr-core/active/Herdr Core.app`; macOS privacy grants belong to *Herdr Core*, not Herdr.app.
 - Codex must run with `--no-daemon` under hc, or its commands run outside hc.
