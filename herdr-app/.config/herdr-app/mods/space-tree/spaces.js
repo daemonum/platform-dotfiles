@@ -643,6 +643,7 @@ export class SpaceList {
     }
     if (changed) setShared("space.colors", colors);
     this.tree.order = [];
+    if (!collapsed) this.tree.begin();
     const out = this.grouped(t, collapsed, sp, ms, colors);
     if (!collapsed) this.tree.publish();
     return out;
