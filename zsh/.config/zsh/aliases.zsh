@@ -67,16 +67,19 @@ alias h='helm'
 alias kctx='kubectl config use-context'
 alias kns='kubectl config set-context --current --namespace'
 
-# Claude as read-only architect (planner only, guarded Bash); plain claude stays a normal assistant.
-architect() {
-    local settings="$HOME/.claude/architect-settings.json" prompt="$HOME/.claude/architect.md"
-    if [[ ! -r "$prompt" || ! -r "$settings" ]]; then
-        print -u2 "architect: missing $prompt or $settings; run: stow -R claude"
+# Facilitator mode (read-only planner, guarded Bash) is now the default for every claude session.
+# plain starts a normal session with the role off and without your user settings.
+plain() {
+    local settings="$HOME/.claude/plain-settings.json"
+    if [[ ! -r "$settings" ]]; then
+        print -u2 "plain: missing $settings; run: stow -R claude"
         return 1
     fi
-    if claude --help 2>&1 | grep -q -- --append-system-prompt-file; then
-        claude --settings "$settings" --append-system-prompt-file "$prompt" "$@"
-    else
-        claude --settings "$settings" --append-system-prompt "$(<"$prompt")" "$@"
-    fi
+    claude --setting-sources project,local --settings "$settings" \
+        --append-system-prompt "The FACILITATOR role in CLAUDE.md does not apply in this session. You are a normal assistant." "$@"
+}
+
+# architect is kept for habit; facilitator is the default, so it just starts claude.
+architect() {
+    claude "$@"
 }
