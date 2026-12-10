@@ -154,6 +154,7 @@ DENY = [
     "git push -u origin feature/x && rm x",
     "gh pr create --base main --head feature/x --fill | tee out",
     "git worktree remove ~/.herdr/worktrees/app/x && rm x",
+    "hc run --bg --name builder --cwd ~/Code/x --label branch=fix/y -- opencode --prompt 'x' && git status",
     "hc run --bg --name runner --cwd ~/Code/x --label branch=fix/y -- opencode run --agent runner 'x' | tee out",
     # worktrees only in the Herdr folder, one branch, no extra flags
     "git worktree add /tmp/x -b fix/x main",

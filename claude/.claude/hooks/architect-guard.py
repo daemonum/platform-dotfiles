@@ -537,6 +537,8 @@ def main():
                 asking = True
             elif decision:
                 deny(decision + ".")
+        if any(seg[:2] == ["hc", "run"] for seg in segs) and len(segs) != 1:
+            deny("hc run must be a single command, without pipes, && or ;.")
         if asking:
             if len(segs) != 1:
                 deny("a push, PR-create, worktree-remove or runner command must run alone, without pipes, && or ;.")
