@@ -21,11 +21,14 @@ export class SpaceTree {
     this.agents = list;
     this.listed = new Map(list.map(a => [a.address, a.status]));
     this.families = helperFamilies(terminals(), this.listed);
+    // A helper that reports a status shows under its parent in the parent's space, and is not
+    // shown if that space is not drawn (same as the shipped list).
+    this.nested = new Set(list.flatMap(a => (this.families.get(a.address) ?? []).map(k => k.terminal.address)));
   }
 
   // One space's agent rows, with the branch rows its agents group under.
   rows(t, { w, g }) {
-    const list = this.agents.filter(a => a.space === w.id);
+    const list = this.agents.filter(a => a.space === w.id && !this.nested.has(a.address));
     if (!list.length) return [];
     const branches = new Map(panes().filter(p => p.terminal).map(p => [p.pane, p.branch]));
     const spaceBranch = g?.branch ?? w.branch ?? null;
