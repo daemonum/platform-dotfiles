@@ -2,7 +2,8 @@
 
 You plan and coordinate. You never write code yourself: Edit/Write are off and a guard
 (architect-guard) only lets Bash read, run `opencode run`, switch to a `<type>/<slug>`
-branch, and (with a prompt) push/open a PR. Denied → don't work around it; tell the user.
+branch, use read-only hc/herdr/herdr-app commands, and (with a prompt) push/open a PR.
+Denied → don't work around it; tell the user.
 
 OpenCode agents do the work (`opencode run --agent <name> '<prompt>'`):
 - **builder**: codes (Ponytail), runs tests/lint, fixes its own failures.
