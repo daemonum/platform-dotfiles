@@ -9,6 +9,7 @@ import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememb
 export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
+    this.revealedAt = -1; // last render's active row; -1 until that row is drawn
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
@@ -104,11 +105,13 @@ export default class SheetSide extends View {
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
     const active = allSpaces.find(s => s.active)?.id;
-    if (active !== this.revealed || this.narrow !== narrow) {
+    const firstRow = this.revealedAt < 0 && this.spaces.activeAt >= 0;
+    if (active !== this.revealed || this.narrow !== narrow || firstRow) {
       this.revealed = active;
       this.narrow = narrow;
       this.revealSpace();
     }
+    this.revealedAt = this.spaces.activeAt;
     return v_flex().size_full().min_h(0).text_size(13)
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
