@@ -1,6 +1,7 @@
 // Agents under the spaces list: an agent on the space's home branch (a linked
 // worktree's own, else the repo's default) sits directly below it; agents on other
-// branches group under a branch row. Helpers stay under their parent.
+// branches group under a branch row. A helper labelled branch=B joins B's branch
+// row in its parent's space; other helpers stay under their parent.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -23,6 +24,7 @@ export class SpaceTree {
     this.listed = new Map(list.map(a => [a.address, a.status]));
     this.families = helperFamilies(terminals(), this.listed);
     this.panes = new Map(panes().filter(p => p.terminal).map(p => [p.pane, p.branch]));
+    this.agentSpace = new Map(list.map(a => [a.address, a.space]));
     // A helper that reports a status shows under its parent in the parent's space, and is not
     // shown if that space is not drawn (same as the shipped list).
     this.nested = new Set(list.flatMap(a => (this.families.get(a.address) ?? []).map(k => k.terminal.address)));
@@ -30,10 +32,27 @@ export class SpaceTree {
 
   // One space's agent rows, with the branch rows its agents group under.
   rows(t, { w, g }) {
-    const list = this.agents.filter(a => a.space === w.id && !this.nested.has(a.address));
-    if (!list.length) return [];
     // A linked worktree's own branch is home; unknown default branch: main and master.
     const home = g?.linked ? [g.branch] : g?.defaultBranch ? [g.defaultBranch] : ["main", "master"];
+    // Helpers labelled branch=B (from `hc run --label branch=B`) belong under B's branch
+    // row in their parent's space, not under the parent, unless B is the home branch.
+    const moved = new Map();
+    const labelled = new Map();
+    for (const [parent, members] of this.families) {
+      if (this.agentSpace.get(parent) !== w.id) continue;
+      for (const k of members) {
+        const branch = k.terminal.labels?.branch;
+        if (typeof branch !== "string" || !branch || home.includes(branch)) continue;
+        // families holds all descendants, so a labelled child is met again under its parent.
+        if (moved.has(k.terminal.address)) continue;
+        moved.set(k.terminal.address, branch);
+        if (!labelled.has(branch)) labelled.set(branch, []);
+        labelled.get(branch).push(k);
+      }
+    }
+    const list = this.agents.filter(a => a.space === w.id && !this.nested.has(a.address)
+      && !moved.has(a.address));
+    if (!list.length && !labelled.size) return [];
     const direct = [];
     const grouped = new Map();
     for (const a of list) {
@@ -45,20 +64,43 @@ export class SpaceTree {
       }
     }
     const rows = [];
-    for (const a of direct) rows.push(...this.agent(t, a, 1));
-    for (const branch of [...grouped.keys()].sort((a, b) => a.localeCompare(b))) {
+    for (const a of direct) rows.push(...this.agent(t, a, 1, moved));
+    const branches = [...new Set([...grouped.keys(), ...labelled.keys()])]
+      .sort((a, b) => a.localeCompare(b));
+    for (const branch of branches) {
       rows.push(h_flex().id(`branch-${w.id}-${branch}`).h(24).pl(pad(1)).pr(8).gap(7).flex_none().items_center()
         .text_size(11.5).text_color(t.dim)
         .child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none())
         .child(div().min_w(0).truncate().child(branch)));
-      for (const a of grouped.get(branch)) rows.push(...this.agent(t, a, 2));
+      for (const a of grouped.get(branch) ?? []) rows.push(...this.agent(t, a, 2, moved));
+      for (const k of labelled.get(branch) ?? []) {
+        if (this.listed.has(k.terminal.address)) this.order.push(k.terminal.address);
+        rows.push(this.helper(t, `branch-${w.id}-${branch}`, { ...k, lines: [] }, 2));
+        for (const kid of this.family(k.terminal.address, moved)) {
+          if (this.listed.has(kid.terminal.address)) this.order.push(kid.terminal.address);
+          rows.push(this.helper(t, k.terminal.address, kid, 3));
+        }
+      }
     }
     return rows;
   }
 
-  agent(t, a, level) {
+  // Family rows under `parent`, dropping each moved helper and its own descendants:
+  // they are drawn once, under the branch row they moved to.
+  family(parent, moved) {
+    const members = this.families.get(parent) ?? [];
+    const skip = new Set();
+    for (const k of members) {
+      if (!moved.has(k.terminal.address)) continue;
+      skip.add(k.terminal.address);
+      for (const d of this.families.get(k.terminal.address) ?? []) skip.add(d.terminal.address);
+    }
+    return members.filter(k => !skip.has(k.terminal.address));
+  }
+
+  agent(t, a, level, moved = new Map()) {
     this.order.push(a.address);
-    const members = this.families.get(a.address) ?? [];
+    const members = this.family(a.address, moved);
     const choices = helperChoices();
     const forced = members.some(k => k.status === "blocked");
     // Until the person chooses, the layout's option decides; a helper that needs you always shows.
