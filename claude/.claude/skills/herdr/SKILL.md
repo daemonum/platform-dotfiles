@@ -93,6 +93,7 @@ herdr-app shot /private/tmp/shot.png   # render the window to an image, then Rea
 - An hc terminal shows up in the window only if it is labelled `herdr.space=<id>` (optionally `herdr.tab=<id>`). Don't add labels to background workers.
 - A successful `do` means the terminal was created, not that its program started. Confirm with `ls`/`status`.
 - Customizing layouts, keys or mods: first read `~/.config/herdr-app/AGENTS.md` (~1500 lines) and the `.d.ts` files next to it. Clone shipped mods/layouts (`mod.clone`, `layout.clone`) before editing. After every mod change: `herdr-app check <mod dir>`, then `status`, then `shot`.
+- Stowed mods are symlinks into this repo and are not hot-reloaded: after editing one, `app.restart` (terminals survive) before judging the change. `herdr-app check` still reads the repo files directly.
 
 ## herdr (TUI): only when `HERDR_ENV=1`
 

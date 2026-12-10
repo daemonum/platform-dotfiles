@@ -14,3 +14,4 @@
 - OpenCode V2 still accepts V1 agent frontmatter (`permission:` + `bash:` map) and converts it in order (last match wins); verify with `opencode debug agents`. `ask` has no one to answer under `opencode run`, so unattended agents need explicit allow/deny.
 - zsh: quoting several fzf-tab `fzf-flags` as one string (`'--height=60% --border'`) passes ONE invalid flag; fzf exits instantly and Tab just prints a blank line. Give each flag as its own word.
 - zsh: Homebrew completions (`/opt/homebrew/share/zsh/site-functions`) are not on macOS `/bin/zsh`'s fpath; add it before `compinit` or kubectl/helm/etc. fall back to file completion.
+- Herdr.app does not hot-reload a mod folder that is a stow symlink; editing a stowed mod needs `app.restart` (command palette Restart, terminals survive) before the change shows.
