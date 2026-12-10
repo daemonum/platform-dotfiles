@@ -43,6 +43,8 @@ export class SpaceTree {
       for (const k of members) {
         const branch = k.terminal.labels?.branch;
         if (typeof branch !== "string" || !branch || home.includes(branch)) continue;
+        // families holds all descendants, so a labelled child is met again under its parent.
+        if (moved.has(k.terminal.address)) continue;
         moved.set(k.terminal.address, branch);
         if (!labelled.has(branch)) labelled.set(branch, []);
         labelled.get(branch).push(k);
@@ -71,14 +73,34 @@ export class SpaceTree {
         .child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none())
         .child(div().min_w(0).truncate().child(branch)));
       for (const a of grouped.get(branch) ?? []) rows.push(...this.agent(t, a, 2, moved));
-      for (const k of labelled.get(branch) ?? []) rows.push(this.helper(t, `branch-${w.id}-${branch}`, { ...k, lines: [] }, 2));
+      for (const k of labelled.get(branch) ?? []) {
+        if (this.listed.has(k.terminal.address)) this.order.push(k.terminal.address);
+        rows.push(this.helper(t, `branch-${w.id}-${branch}`, { ...k, lines: [] }, 2));
+        for (const kid of this.family(k.terminal.address, moved)) {
+          if (this.listed.has(kid.terminal.address)) this.order.push(kid.terminal.address);
+          rows.push(this.helper(t, k.terminal.address, kid, 3));
+        }
+      }
     }
     return rows;
   }
 
-  agent(t, a, level, skip = new Set()) {
+  // Family rows under `parent`, dropping each moved helper and its own descendants:
+  // they are drawn once, under the branch row they moved to.
+  family(parent, moved) {
+    const members = this.families.get(parent) ?? [];
+    const skip = new Set();
+    for (const k of members) {
+      if (!moved.has(k.terminal.address)) continue;
+      skip.add(k.terminal.address);
+      for (const d of this.families.get(k.terminal.address) ?? []) skip.add(d.terminal.address);
+    }
+    return members.filter(k => !skip.has(k.terminal.address));
+  }
+
+  agent(t, a, level, moved = new Map()) {
     this.order.push(a.address);
-    const members = (this.families.get(a.address) ?? []).filter(k => !skip.has(k.terminal.address));
+    const members = this.family(a.address, moved);
     const choices = helperChoices();
     const forced = members.some(k => k.status === "blocked");
     // Until the person chooses, the layout's option decides; a helper that needs you always shows.
