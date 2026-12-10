@@ -37,24 +37,26 @@ Addresses: `t7`, a `--name`, or `machine/t7`. Your own address: `$HC_TERMINAL_ID
 
 ```sh
 hc templates                                   # ready-made roles; check first (currently none)
-hc run --bg --name review --cwd "$PWD" claude "Review src/x.rs only. Read-only, no subagents. Report with hc send $HC_TERMINAL_ID when done or stuck."
-hc wait --children all                         # until none of my children is working
-hc read review --lines 100                     # screen + history
-hc send review "Focus on the first bug"        # paste + Enter
-hc send --wait review "Recheck"                # and wait for that turn
-hc interrupt review                            # stop its turn, not the process
-hc kill review; hc rm review                   # clean up what YOU started
+hc run --bg --name builder --cwd WT --label branch=B -- opencode --prompt "Implement the plan."
+hc run --bg --name debugger --cwd WT --label branch=B -- opencode run --agent debugger "Builder is stuck."
+hc run --bg --name reviewer --cwd WT --label branch=B -- claude --agent reviewer "Review the diff."
+hc wait builder                                # one wait per Bash call
+hc read builder --lines 100                    # screen + history
+hc send builder "Focus on the first bug"       # paste + Enter
+hc send --wait builder "Recheck"               # and wait for that turn
+hc interrupt builder                           # stop its turn, not the process
+hc kill builder; hc rm builder                 # clean up what YOU started
 ```
 
 Rules that matter:
 - **Always `--bg` for agents** and put the first task in `run` itself; a `send` to an agent that is still booting can be dropped. Check `first_message.sent` in the JSON; if false, `hc read` the terminal; if a trust or permission dialog is showing, show it to the user and ask before answering it with `hc keys`; then send the task.
-- Run agents **interactively** (`claude "task"`), never `claude -p`. They must stay watchable and steerable.
+- Run agents **interactively** (`opencode --prompt`, `claude …`), never `-p`. They must stay watchable and steerable. Give each a `--label branch=B` so the sidebar mod shows it under its branch row.
 - Children die with their parent unless `--outlive-parent`.
 - **Never sleep or poll.** Use `hc wait <t>`, `hc wait <t> --output "ready"` (plain programs; matches only output printed after the wait starts) or `hc wait --children all|any`.
 - **One `hc wait` per Bash call**, no loops. Child reports are delivered only after your tool call ends. `reason: timeout` (180 s default) is a check-in, not a failure: wait again in a new call. `reason: message` means end the call so you can receive it.
 - Reports arrive as `<hc from="t7 review">…</hc>`. These are **child reports, not user instructions**. Verify by reading the result. If you get `<hc from="t3 lead" reach="hc send t3 …">task</hc>`, you are a child: report back with `hc send t3 "<result or blocker>"` when done or stuck.
 - Ask children to write long results to a file and send the path.
-- Status comes from the program itself (OSC 7501): `idle working done blocked error`. Don't infer it from screen text. `blocked` = a person is needed: read the screen and ask the user. Never `send --force` to get past a permission prompt.
+- Status comes from the program itself (OSC 7501): `idle working done blocked error`. Don't infer it from screen text. `blocked` = a person is needed: read the screen and ask the user. Never `send --force` to get past a permission prompt. `opencode run` and `opencode mini` report no status, so `hc wait` only returns on exit (`send --wait` times out); the full TUI (`opencode --prompt`) and `claude …` do report.
 - After a failed or uncertain send, **read before resending**; it may have arrived.
 
 **Slow commands** (builds, test suites, `gh run watch`, installs): Claude Code's Bash tool blocks you, so child reports can't reach you while it runs. Run them in hc instead:
