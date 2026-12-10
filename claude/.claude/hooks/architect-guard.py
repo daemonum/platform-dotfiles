@@ -1,13 +1,15 @@
 #!/usr/bin/python3 -I
-"""PreToolUse guard for the Architect/Reviewer session.
+"""PreToolUse guard for the Facilitator session.
 
-Claude may only READ, hand work to OpenCode agents (`opencode run`), use read-only
-hc/herdr/herdr-app commands, and, with the user's approval, ship a branch.
-Every Bash command is parsed with shlex; each pipeline segment must match the
-allowlist below or the call is denied. A single-segment `git push -u origin
-<branch>`, `gh pr create --base <main|master> --head <branch> ...` or
-`opencode run --agent runner ...` returns "ask" so the user gets a permission prompt. Anything unparseable or unexpected
-is denied (fail closed). Merging is always denied.
+Claude may only READ, hand work to agents as visible hc terminals
+(`hc run ... -- opencode ...` / `claude ...`), manage the worktrees those agents
+run in (`git worktree add/remove`), use read-only hc/herdr commands, and, with
+the user's approval, ship a branch. Every Bash command is parsed with shlex;
+each pipeline segment must match the allowlist below or the call is denied.
+A single-segment `git push -u origin <branch>`, `gh pr create --base
+<main|master> --head <branch> ...`, `git worktree remove ...` or an hc runner
+command returns "ask" so the user gets a permission prompt. Anything
+unparseable or unexpected is denied (fail closed). Merging is always denied.
 """
 import json
 import re
@@ -23,6 +25,60 @@ GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"
 # Branch names: <type>/<kebab-slug>, never agent/. Always checked with fullmatch.
 BRANCH_RE = re.compile(r"\A(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*\Z")
 BASES = {"main", "master"}
+
+# Agents that run as visible hc terminals, one per worktree.
+HC_AGENTS = {"builder", "debugger", "runner", "reviewer"}
+# Claude flags that would skip prompts or pick a session: never allowed here.
+REVIEWER_DENY = {"--dangerously-skip-permissions", "--permission-mode", "-p", "--print"}
+
+# A path component that cannot escape, or hide, the allowed location.
+def seg_ok(seg, chars=r"[A-Za-z0-9._-]+"):
+    return bool(re.fullmatch(chars, seg)) and seg not in (".", "..")
+
+
+def home_rest(path):
+    """Path below HOME (``~`` or ``/Users/NAME``), or None."""
+    if path.startswith("~/"):
+        return path[2:]
+    match = re.fullmatch(r"/Users/[A-Za-z0-9._-]+/(.+)", path)
+    return match.group(1) if match else None
+
+
+def is_worktree_path(path):
+    """HOME/.herdr/worktrees/REPO/SLUG, REPO and SLUG of [a-z0-9._-]."""
+    rest = home_rest(path)
+    if rest is None:
+        return False
+    parts = rest.split("/")
+    return (len(parts) == 4 and parts[0] == ".herdr" and parts[1] == "worktrees"
+            and all(seg_ok(p, r"[a-z0-9._-]+") for p in parts[2:]))
+
+
+def is_cwd(path):
+    """HOME/Code/... or HOME/.herdr/worktrees/..., no .. components."""
+    rest = home_rest(path)
+    if rest is None:
+        return False
+    parts = rest.split("/")
+    if parts[0] == "Code":
+        tail = parts[1:]
+    elif parts[:2] == [".herdr", "worktrees"]:
+        tail = parts[2:]
+    else:
+        return False
+    return bool(tail) and all(seg_ok(p) for p in tail)
+
+
+def is_shot_path(path):
+    """/private/tmp/claude-DIGITS/... ending in .png, no .. components."""
+    match = re.fullmatch(r"/private/tmp/claude-[0-9]+/(.+)", path)
+    if not match:
+        return False
+    parts = match.group(1).split("/")
+    if not all(seg_ok(p) for p in parts):
+        return False
+    return parts[-1].endswith(".png") and len(parts[-1]) > 4
+
 
 # opencode run: only these agents, flags and exactly one prompt. The runner
 # always needs the user's approval; builder/debugger run on an approved plan.
@@ -55,7 +111,7 @@ def deny(reason):
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": "architect-guard: " + reason +
-        " You are read-only. Delegate the work to an OpenCode agent via opencode run."}}))
+        " You are read-only. Delegate the work to an agent via hc run."}}))
     sys.exit(0)
 
 
@@ -64,7 +120,7 @@ def ask():
         "hookEventName": "PreToolUse",
         "permissionDecision": "ask",
         "permissionDecisionReason":
-            "architect-guard: user approval required (push, PR, runner command)."}}))
+            "architect-guard: user approval required (push, PR, worktree remove, runner command)."}}))
     sys.exit(0)
 
 
@@ -165,6 +221,18 @@ def check_git(args):
         return None
     if sub == "worktree" and args[1:2] == ["list"]:
         return None
+    if sub == "worktree" and args[1:2] == ["add"]:
+        # One worktree per agent task: add PATH -b BRANCH BASE, nothing else.
+        rest = args[2:]
+        if (len(rest) == 4 and rest[1] == "-b" and is_worktree_path(rest[0])
+                and BRANCH_RE.fullmatch(rest[2]) and rest[3] in BASES):
+            return None
+        return "git worktree add is only allowed as: git worktree add <HOME>/.herdr/worktrees/REPO/SLUG -b <type>/<slug> <main|master>"
+    if sub == "worktree" and args[1:2] == ["remove"]:
+        rest = args[2:]
+        if len(rest) == 1 and is_worktree_path(rest[0]):
+            return ASK
+        return "git worktree remove is only allowed as: git worktree remove <HOME>/.herdr/worktrees/REPO/SLUG"
     if sub == "switch":
         # create or resume a <type>/<slug> branch; never main/master or other flags
         rest = args[2:] if args[1:2] == ["-c"] else args[1:]
@@ -210,6 +278,114 @@ def check_opencode(args):
     if args[:1] == ["run"]:
         return check_opencode_run(args[1:])
     return "opencode: only run (builder/debugger/runner), reload, --version and debug agents"
+
+
+def agent_named(args, name):
+    """Is --agent NAME (or --agent=NAME) in an `opencode run` argument list?"""
+    for i, a in enumerate(args):
+        if a == "--agent" and i + 1 < len(args) and args[i + 1] == name:
+            return True
+        if a == "--agent=" + name:
+            return True
+    return False
+
+
+def prompt_ok(text):
+    """One non-empty prompt that opencode/claude will not read as a flag."""
+    return bool(text) and not text.startswith("-")
+
+
+def check_hc_agent(name, cmd):
+    """The command after `hc run ... --` must match the agent's name."""
+    if not cmd:
+        return "hc run needs a command after --"
+    if name == "builder":
+        if (len(cmd) == 3 and cmd[0] == "opencode" and cmd[1] in ("--prompt", "-p")
+                and prompt_ok(cmd[2])):
+            return None
+        return "builder must run: opencode --prompt <prompt>"
+    if name in ("debugger", "runner"):
+        if cmd[:2] != ["opencode", "run"]:
+            return "%s must run: opencode run --agent %s <prompt>" % (name, name)
+        decision = check_opencode_run(cmd[2:])
+        if decision is not None and decision is not ASK:
+            return decision
+        if not agent_named(cmd[2:], name):
+            return "hc run --name %s must run opencode run --agent %s" % (name, name)
+        return ASK if name == "runner" else None
+    # reviewer: claude --agent reviewer PROMPT, with no other flags at all.
+    if (len(cmd) == 4 and cmd[:3] == ["claude", "--agent", "reviewer"]
+            and prompt_ok(cmd[3]) and not any(a in REVIEWER_DENY for a in cmd)):
+        return None
+    return "reviewer must run: claude --agent reviewer <prompt>"
+
+
+def check_hc_run(args):
+    """hc run, one visible agent terminal, with the worktree and branch label."""
+    i, values, seen = 0, {}, set()
+    while i < len(args) and args[i] != "--":
+        a = args[i]
+        if a == "--bg":
+            if a in seen:
+                return "hc run --bg given twice"
+            seen.add(a)
+            i += 1
+        elif a == "--no-notify":
+            if a in seen:
+                return "hc run --no-notify given twice"
+            seen.add(a)
+            i += 1
+        elif a in ("--name", "--cwd", "--label"):
+            if a in seen or i + 1 >= len(args) or not prompt_ok(args[i + 1]):
+                return "hc run %s needs one value" % a
+            seen.add(a)
+            values[a] = args[i + 1]
+            i += 2
+        else:
+            return "hc run %s is not allowed" % a
+    if i >= len(args) or args[i] != "--":
+        return "hc run needs -- before the agent command"
+    if "--bg" not in seen:
+        return "hc run --bg is required for agents"
+    if not {"--name", "--cwd", "--label"} <= seen:
+        return "hc run needs --name, --cwd and --label branch=<branch>"
+    name = values["--name"]
+    if name not in HC_AGENTS:
+        return "hc run --name must be builder, debugger, runner or reviewer"
+    if not is_cwd(values["--cwd"]):
+        return "hc run --cwd must be under ~/Code/ or ~/.herdr/worktrees/"
+    label = values["--label"]
+    if not label.startswith("branch=") or not BRANCH_RE.fullmatch(label[len("branch="):]):
+        return "hc run --label must be branch=<type>/<slug>"
+    return check_hc_agent(name, args[i + 1:])
+
+
+def check_hc_wait(args):
+    if args[:1] == ["--children"]:
+        if len(args) < 2 or args[1] not in ("all", "any"):
+            return "hc wait --children needs all or any"
+        rest = args[2:]
+    else:
+        if not args or args[0] not in HC_AGENTS:
+            return "hc wait needs one of builder, debugger, runner, reviewer or --children"
+        rest = args[1:]
+    if rest and (len(rest) != 2 or rest[0] != "--timeout"
+                 or not re.fullmatch(r"[0-9]+", rest[1])):
+        return "hc wait only takes --timeout <seconds>"
+    return None
+
+
+def check_hc_send(args):
+    pos, flags = scan(args, value_flags={"--if", "--timeout"}, bool_flags={"--wait"})
+    if pos is None or len(pos) != 2 or pos[0] not in HC_AGENTS:
+        return "hc send needs <agent> <text> and no --force"
+    if not pos[1] or pos[1].startswith("-"):
+        return "hc send needs exactly one text argument"
+    if flags.get("--if", "idle") not in ("idle", "working"):
+        return "hc send --if must be idle or working"
+    if not re.fullmatch(r"[0-9]+", flags.get("--timeout", "0")):
+        return "hc send --timeout needs digits"
+    return None
 
 
 # Read-only helper CLIs. Only the exact shapes below are allowed: help for the
@@ -266,6 +442,14 @@ def check_hc(args):
     elif args[:1] == ["read"]:
         pos, flags = scan(args[1:], value_flags={"--lines"}, bool_flags={"--json"})
         ok = pos is not None and len(pos) == 1 and re.fullmatch(r"[0-9]+", flags.get("--lines", "0"))
+    elif args[:1] == ["run"]:
+        return check_hc_run(args[1:])
+    elif args[:1] == ["wait"]:
+        return check_hc_wait(args[1:])
+    elif args[:1] == ["send"]:
+        return check_hc_send(args[1:])
+    elif args[:1] in (["kill"], ["rm"]):
+        ok = len(args) == 2 and args[1] in HC_AGENTS
     else:
         ok = False
     return None if ok else "hc: only read-only subcommands are allowed"
@@ -274,7 +458,9 @@ def check_hc(args):
 def check_herdr_app(args):
     if help_only(args) or args in (["--skill"], ["ls"], ["status"], ["commands"]):
         return None
-    return "herdr-app: only read-only subcommands are allowed"
+    if args[:1] == ["shot"] and len(args) == 2 and is_shot_path(args[1]):
+        return None
+    return "herdr-app: only read-only subcommands and a scratch-folder shot are allowed"
 
 
 def check_herdr(args):
@@ -337,7 +523,7 @@ def main():
                 deny(decision + ".")
         if asking:
             if len(segs) != 1:
-                deny("a push, PR-create or runner command must run alone, without pipes, && or ;.")
+                deny("a push, PR-create, worktree-remove or runner command must run alone, without pipes, && or ;.")
             ask()
     except SystemExit:
         raise
