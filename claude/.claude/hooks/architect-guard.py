@@ -40,6 +40,11 @@ def seg_ok(seg, chars=r"[A-Za-z0-9._-]+"):
     return bool(re.fullmatch(chars, seg)) and seg not in (".", "..")
 
 
+def is_flag(text):
+    """True when a token reads as a flag even after a line continuation's whitespace."""
+    return text.lstrip().startswith("-")
+
+
 HOME = os.path.expanduser("~")
 
 
@@ -145,6 +150,7 @@ def ask():
 
 def tokenize(cmd):
     lex = shlex.shlex(cmd, posix=True, punctuation_chars="();<>|&\n")
+    lex.commenters = ""
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     return list(lex)
@@ -157,24 +163,31 @@ def expansion_denied(cmd):
     """Deny shell expansion outside single quotes: braces, globs, ``$`` and backticks.
 
     Tilde stays allowed (worktree paths use it). Quotes and backslash escapes are
-    tracked so a single-quoted prompt such as ``'a {b} $c'`` stays literal.
+    tracked so a single-quoted prompt such as ``'a {b} $c'`` stays literal. An
+    unquoted ``#`` starts a comment, and a backslash-newline is a line continuation.
     """
     quote = None
     i = 0
     while i < len(cmd):
         c = cmd[i]
+        if c == "\r":
+            return "carriage returns are not allowed"
         if quote == "'":
             if c == "'":
                 quote = None
             i += 1
             continue
         if c == "\\":
+            if i + 1 < len(cmd) and cmd[i + 1] == "\n":
+                return "line continuation (backslash-newline) is not allowed"
             i += 2
             continue
         if c == "'" and quote is None:
             quote = "'"
         elif c == '"':
             quote = None if quote == '"' else '"'
+        elif quote is None and c == "#":
+            return "comments (#) are not allowed outside quotes"
         elif c in EXPAND_DENY:
             return "shell expansion (%s) is not allowed outside single quotes" % c
         i += 1
@@ -236,7 +249,7 @@ def check_gh_pr_create(args):
                     return "gh pr create --head given twice"
                 head = value
         elif a in GH_CREATE_VALUE_FLAGS:
-            if i + 1 >= len(args) or args[i + 1].startswith("-"):
+            if i + 1 >= len(args) or is_flag(args[i + 1]):
                 return "gh pr create %s needs a value" % a
             i += 1
         elif a in GH_CREATE_BOOL_FLAGS:
@@ -310,7 +323,7 @@ def check_opencode_run(args):
                 agent = value
             elif name == "--format" and value not in OPENCODE_FORMATS:
                 return "opencode run --format must be default or json"
-        elif a.startswith("-"):
+        elif is_flag(a):
             return "opencode run %s is not allowed" % a
         else:
             prompts += 1
@@ -342,7 +355,7 @@ def agent_named(args, name):
 
 def prompt_ok(text):
     """One non-empty prompt that opencode/claude will not read as a flag."""
-    return bool(text) and not text.startswith("-")
+    return bool(text) and not is_flag(text)
 
 
 def only_flags(args, value_flags):
@@ -352,7 +365,7 @@ def only_flags(args, value_flags):
         name, sep, _ = args[i].partition("=")
         if name in value_flags:
             i += 1 if sep else 2
-        elif args[i].startswith("-"):
+        elif is_flag(args[i]):
             return False
         else:
             i += 1
@@ -446,7 +459,7 @@ def check_hc_send(args):
     pos, flags = scan(args, value_flags={"--if", "--timeout"}, bool_flags={"--wait"})
     if pos is None or len(pos) != 2 or agent_role(pos[0]) is None:
         return "hc send needs <agent> <text> and no --force"
-    if not pos[1] or pos[1].startswith("-"):
+    if not pos[1] or is_flag(pos[1]):
         return "hc send needs exactly one text argument"
     if flags.get("--if", "idle") not in ("idle", "working"):
         return "hc send --if must be idle or working"
@@ -475,11 +488,11 @@ def scan(args, value_flags=(), bool_flags=()):
             flags[a] = True
             i += 1
         elif a in value_flags:
-            if a in flags or i + 1 >= len(args) or args[i + 1].startswith("-"):
+            if a in flags or i + 1 >= len(args) or is_flag(args[i + 1]):
                 return None
             flags[a] = args[i + 1]
             i += 2
-        elif a.startswith("-"):
+        elif is_flag(a):
             return None
         else:
             positional.append(a)
@@ -490,7 +503,7 @@ def scan(args, value_flags=(), bool_flags=()):
 def help_only(args):
     """Allow `tool --help` and `tool <single subcommand> --help`, nothing else."""
     return args[-1:] == ["--help"] and (len(args) == 1 or
-                                        (len(args) == 2 and not args[0].startswith("-")))
+                                        (len(args) == 2 and not is_flag(args[0])))
 
 
 def check_hc(args):
@@ -553,7 +566,7 @@ def check_herdr(args):
 def check(seg):
     """Return None to allow, ASK to prompt, or a deny reason string."""
     head, args = seg[0], seg[1:]
-    if any(a.startswith(BAD_FLAGS) for a in args):
+    if any(a.lstrip().startswith(BAD_FLAGS) for a in args):
         return "write-capable flag in %s" % head
     if any(".env" in a and not a.endswith(".example") for a in args):
         return "reading .env files is forbidden"

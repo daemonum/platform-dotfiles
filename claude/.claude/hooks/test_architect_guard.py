@@ -72,6 +72,9 @@ ALLOW = [
     # single-quoted prompts are literal: braces, globs and dollars stay inside them
     "opencode run --agent builder 'Fix {this} [that] * ? $HOME'",
     "hc run --bg --name builder-shell-chars --cwd ~/Code/github/app --label branch=fix/x -- opencode --prompt 'Use {a,b} [x] * ? $IFS and `ticks`'",
+    "opencode run --agent builder 'Fix issue #42 first'",
+    "opencode run --agent builder 'Use C:\\tmp\\file and \\{braces\\}'",
+    "hc run --bg --name builder-login-fix --cwd ~/Code/x --label branch=fix/y -- opencode --prompt 'Fix #7 with {a,b} and \\backslash'",
     "hc wait builder",
     "hc wait builder --timeout 60",
     "hc wait --children all",
@@ -149,6 +152,25 @@ DENY = [
     # a trailing newline is an operator, not whitespace
     "git status\n",
     "cd /tmp && hc run --bg --name builder --cwd ~/Code/x --label branch=fix/y -- opencode --prompt 'x'",
+    # comments swallow the rest of the line for shlex but not for the shell
+    "git status #\nrm -rf ~/x",
+    "git status x#; rm -rf ~/x",
+    # carriage returns are whitespace to shlex but not to the shell
+    "git status\r",
+    "opencode run --agent builder 'a\rb'",
+    # backslash-newline is a line continuation: it joins the next word, flag and all
+    "hc run --bg --name reviewer --cwd ~/Code/x --label branch=fix/y -- claude --agent reviewer \\\n--dangerously-skip-permissions",
+    "hc run --bg --name debugger --cwd ~/Code/x --label branch=fix/y -- opencode run --agent debugger \\\n--auto",
+    "hc send builder-x \\\n--force",
+    # ANSI-C quoting and escapes must not hide a flag or an expansion
+    "opencode run --agent builder $'\\x2d\\x2dauto'",
+    "opencode run --agent builder $\"--auto\"",
+    "opencode run --agent builder \\\"x\\\" {a,b}",
+    "opencode run --agent builder \\{a,b\\} {c,d}",
+    "opencode run --agent builder \\{a,b}",
+    # unterminated quotes are unparseable
+    "opencode run --agent builder 'do it",
+    "opencode run --agent builder \"do it",
     # environment / secrets / retired orchestrators
     "printenv", "printenv TMUX", "printenv AWS_SECRET_ACCESS_KEY", "cat .env",
     "herdr workspace list", "workmux list", "tmux list-panes",
