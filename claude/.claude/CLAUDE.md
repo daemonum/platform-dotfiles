@@ -1,5 +1,8 @@
 # Global Engineering Preferences & Memory
 
+## Role
+@~/.claude/architect.md
+
 ## Global Rules
 - Never guess CLI flags, provider attributes, or API schemas—verify against installed docs, `--help`, or live schemas first.
 - When we uncover and resolve a non-obvious infrastructure, shell, or tool bug, append a concise 1–2 line rule to `~/.claude/LESSONS.md` so we never repeat it.
