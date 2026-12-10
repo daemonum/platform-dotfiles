@@ -37,18 +37,19 @@ Addresses: `t7`, a `--name`, or `machine/t7`. Your own address: `$HC_TERMINAL_ID
 
 ```sh
 hc templates                                   # ready-made roles; check first (currently none)
-hc run --bg --name builder --cwd WT --label branch=B -- opencode --prompt "Implement the plan."
-hc run --bg --name debugger --cwd WT --label branch=B -- opencode run --agent debugger "Builder is stuck."
-hc run --bg --name reviewer --cwd WT --label branch=B -- claude --agent reviewer "Review the diff."
-hc wait builder                                # one wait per Bash call
-hc read builder --lines 100                    # screen + history
-hc send builder "Focus on the first bug"       # paste + Enter
-hc send --wait builder "Recheck"               # and wait for that turn
-hc interrupt builder                           # stop its turn, not the process
-hc kill builder; hc rm builder                 # clean up what YOU started
+hc run --bg --name builder-login-fix --cwd WT --label branch=B -- opencode --prompt "Implement the plan."
+hc run --bg --name debugger-login-fix --cwd WT --label branch=B -- opencode run --agent debugger "Builder is stuck."
+hc run --bg --name reviewer-login-fix --cwd WT --label branch=B -- claude --agent reviewer "Review the diff."
+hc wait builder-login-fix                      # one wait per Bash call
+hc read builder-login-fix --lines 100          # screen + history
+hc send builder-login-fix "Focus on the first bug"   # paste + Enter
+hc send --wait builder-login-fix "Recheck"     # and wait for that turn
+hc interrupt builder-login-fix                 # stop its turn, not the process
+hc kill builder-login-fix; hc rm builder-login-fix   # clean up what YOU started
 ```
 
 Rules that matter:
+- **Name each agent ROLE-SLUG** with the task slug (e.g. `builder-login-fix`): hc names are unique across all live terminals, so parallel tasks do not collide. The ROLE must match the command (`builder-…` runs `opencode --prompt`, `reviewer-…` runs `claude --agent reviewer`).
 - **Always `--bg` for agents** and put the first task in `run` itself; a `send` to an agent that is still booting can be dropped. Check `first_message.sent` in the JSON; if false, `hc read` the terminal; if a trust or permission dialog is showing, show it to the user and ask before answering it with `hc keys`; then send the task.
 - Run agents **interactively** (`opencode --prompt`, `claude …`), never `-p`. They must stay watchable and steerable. Give each a `--label branch=B` so the sidebar mod shows it under its branch row.
 - Children die with their parent unless `--outlive-parent`.

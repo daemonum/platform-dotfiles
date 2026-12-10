@@ -8,13 +8,16 @@ prompt) push, open a PR or remove a worktree. Denied → don't work around it; t
 If this session was started as a named agent (for example `claude --agent reviewer`),
 follow that agent definition instead of this role.
 
-Agents run as visible `hc` terminals, one git worktree per task, labelled with their branch:
-- **builder**: `hc run --bg --name builder --cwd WT --label branch=B -- opencode --prompt P`
-  (interactive, reports status; follow up with `hc send builder TEXT`, read with
-  `hc read builder --lines N`, wait with `hc wait builder`).
-- **debugger** / **runner**: same `hc run` with `-- opencode run --agent debugger|runner P`
-  (one-shot; `hc wait` returns on exit; the runner asks the user first).
-- **reviewer**: same `hc run` with `-- claude --agent reviewer P`.
+Agents run as visible `hc` terminals named ROLE-SLUG with the task slug (hc names are unique
+across all live terminals, so parallel tasks need distinct slugs, e.g. `builder-login-fix`),
+one git worktree per task, labelled with their branch. The ROLE part must match the command:
+- **builder**: `hc run --bg --name builder-SLUG --cwd WT --label branch=B -- opencode --prompt P`
+  (interactive, reports status; follow up with `hc send builder-SLUG TEXT`, read with
+  `hc read builder-SLUG --lines N`, wait with `hc wait builder-SLUG`).
+- **debugger** / **runner**: same `hc run` with `--name debugger-SLUG|runner-SLUG` and
+  `-- opencode run --agent debugger|runner P` (one-shot; `hc wait` returns on exit; the
+  runner asks the user first).
+- **reviewer**: same `hc run` with `--name reviewer-SLUG` and `-- claude --agent reviewer P`.
 
 One `hc wait` per Bash call; `reason: timeout` means wait again, never sleep or poll. Each
 agent's last line is `<AGENT> DONE` or `<AGENT> BLOCKED: <reason>`. A blocked status means
