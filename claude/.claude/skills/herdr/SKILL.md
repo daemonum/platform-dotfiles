@@ -1,6 +1,6 @@
 ---
 name: herdr
-description: Use whenever herdr, Herdr.app, herdr-app, herdr-core or `hc` is mentioned, or when asked to run/delegate to another agent in a terminal, open a tab/space/split, read or message another pane, or wait on a background agent or long command while running inside Herdr (HC_TERMINAL_ID or HERDR_ENV set). Explains the three herdr products, which one this session runs in, and their commands and pitfalls.
+description: Use when herdr, Herdr.app, herdr-app, herdr-core or hc is mentioned, or when the user asks to run or delegate work in a Herdr or hc terminal, open a Herdr tab, space or split, or read or message another Herdr pane. Explains the three herdr products, which one this session runs in, and their commands and pitfalls. Not for Claude Code subagents, workmux or tmux.
 ---
 
 # herdr
@@ -47,7 +47,7 @@ hc kill review; hc rm review                   # clean up what YOU started
 ```
 
 Rules that matter:
-- **Always `--bg` for agents** and put the first task in `run` itself; a `send` to an agent that is still booting can be dropped. Check `first_message.sent` in the JSON; if false, `hc read` first (e.g. trust dialog → `hc keys <t> down enter`), then send.
+- **Always `--bg` for agents** and put the first task in `run` itself; a `send` to an agent that is still booting can be dropped. Check `first_message.sent` in the JSON; if false, `hc read` the terminal; if a trust or permission dialog is showing, show it to the user and ask before answering it with `hc keys`; then send the task.
 - Run agents **interactively** (`claude "task"`), never `claude -p`. They must stay watchable and steerable.
 - Children die with their parent unless `--outlive-parent`.
 - **Never sleep or poll.** Use `hc wait <t>`, `hc wait <t> --output "ready"` (plain programs; matches only output printed after the wait starts) or `hc wait --children all|any`.
