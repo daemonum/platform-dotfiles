@@ -212,6 +212,26 @@ def check_opencode(args):
     return "opencode: only run (builder/debugger/runner), reload, --version and debug agents"
 
 
+# Read-only helper CLIs. Only these subcommands (with plain arguments), --help and
+# --skill are allowed; everything else (run, send, keys, kill, bare invocations)
+# is denied.
+HC_READ = {("ls",), ("get",), ("read",), ("templates",), ("machine", "ls")}
+HERDR_APP_READ = {("ls",), ("status",), ("commands",), ("--help",), ("--skill",)}
+HERDR_READ = {("status",), ("--help",), ("--skill",),
+              ("agent", "list"), ("agent", "get"), ("agent", "read"),
+              ("pane", "list"), ("pane", "read")}
+
+
+def check_subcommands(name, args, allowed, trailing_help=False):
+    if trailing_help and args[-1:] == ["--help"]:
+        return None
+    for sub in allowed:
+        if args[:len(sub)] == list(sub):
+            if not any(a.startswith("-") for a in args[len(sub):]):
+                return None
+    return "%s: only read-only subcommands are allowed" % name
+
+
 def check(seg):
     """Return None to allow, ASK to prompt, or a deny reason string."""
     head, args = seg[0], seg[1:]
@@ -225,6 +245,12 @@ def check(seg):
         return check_opencode(args)
     if head == "gh":
         return check_gh(args)
+    if head == "hc":
+        return check_subcommands("hc", args, HC_READ, trailing_help=True)
+    if head == "herdr-app":
+        return check_subcommands("herdr-app", args, HERDR_APP_READ)
+    if head == "herdr":
+        return check_subcommands("herdr", args, HERDR_READ)
     if head in READ_ONLY:
         return None
     return "%s is not on the architect allowlist" % head
