@@ -126,6 +126,7 @@ export class SpaceList {
   constructor(cx, persist) {
     this.persist = persist;
     this.git = {}; // location key -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+    this.defaults = new Map(); // repo key -> its default branch, or null
     this.checked = {}; // location key -> when it was last looked at
     this.unsure = new Set(); // locations git couldn't answer for (a machine away)
     this.pending = new Set(); // locations to look at next
@@ -337,7 +338,14 @@ export class SpaceList {
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", defaultBranch: await defaultBranch(cwd, on), ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const repoKey = JSON.stringify([on, repo]);
+      // One lookup per repo: worktrees share it, and it costs a few remote git calls.
+      let homeBranch = this.defaults.get(repoKey);
+      if (homeBranch === undefined) {
+        homeBranch = await defaultBranch(cwd, on);
+        this.defaults.set(repoKey, homeBranch);
+      }
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", defaultBranch: homeBranch, ahead, behind, repo: repoKey, linked: repo !== `${top}/.git` };
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
