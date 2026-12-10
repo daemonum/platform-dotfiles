@@ -27,7 +27,6 @@
       "Bash(gh pr checks:*)",
       "Bash(gh pr status:*)",
       "Agent(reviewer)",
-      "Bash(opencode run:*)",
       "Bash(opencode --version)",
       "Bash(opencode debug agents)",
       "Bash(opencode reload)",
@@ -36,7 +35,8 @@
     ],
     "ask": [
       "Bash(git push:*)",
-      "Bash(gh pr create:*)"
+      "Bash(gh pr create:*)",
+      "Bash(opencode run:*)"
     ],
     "deny": [
       "Read(**/.env)",
