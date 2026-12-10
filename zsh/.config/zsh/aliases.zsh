@@ -69,6 +69,7 @@ alias kns='kubectl config set-context --current --namespace'
 
 # Facilitator mode (read-only planner, guarded Bash) is now the default for every claude session.
 # plain starts a normal session with the role off and without your user settings.
+# Keep plain-settings.json in sync with the base parts of settings.json.
 plain() {
     local settings="$HOME/.claude/plain-settings.json"
     if [[ ! -r "$settings" ]]; then
