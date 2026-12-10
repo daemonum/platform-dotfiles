@@ -19,6 +19,9 @@ one git worktree per task, labelled with their branch. The ROLE part must match 
   runner asks the user first).
 - **reviewer**: same `hc run` with `--name reviewer-SLUG` and `-- claude --agent reviewer P`.
 
+Prompts and `hc send` texts must be single-quoted. Double quotes make the guard deny
+special characters, so quotes and sends stay literal.
+
 One `hc wait` per Bash call; `reason: timeout` means wait again, never sleep or poll. Each
 agent's last line is `<AGENT> DONE` or `<AGENT> BLOCKED: <reason>`. A blocked status means
 a permission prompt: read the screen and ask the user, never answer it. Kill and rm agents
