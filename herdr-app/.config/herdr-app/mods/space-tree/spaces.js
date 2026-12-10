@@ -61,6 +61,23 @@ async function both(a, b) {
   return done.map((d) => d.value);
 }
 
+// The repo's default branch: origin's HEAD, else a local main or master.
+// A failure here must not hide the space's git info, so it resolves null.
+async function defaultBranch(cwd, on) {
+  try {
+    const head = await exec("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { cwd, on });
+    if (head.code === 0) {
+      const ref = head.stdout.trim().replace(/^origin\//, "");
+      if (ref) return ref;
+    }
+    for (const name of ["main", "master"]) {
+      const local = await exec("git", ["show-ref", "--verify", "--quiet", `refs/heads/${name}`], { cwd, on });
+      if (local.code === 0) return name;
+    }
+  } catch {}
+  return null;
+}
+
 export const PALETTE = [
   ["ansi6", "Cyan"], ["ansi3", "Yellow"], ["ansi4", "Blue"],
   ["ansi5", "Magenta"], ["ansi2", "Green"], ["ansi1", "Red"],
@@ -320,7 +337,7 @@ export class SpaceList {
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", defaultBranch: await defaultBranch(cwd, on), ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
@@ -508,12 +525,15 @@ export class SpaceList {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one. When the row is full, it
-  // and the name both start from their text's width and give way in proportion.
+  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". A space is anchored
+  // to its repo's default branch, shown even when that is main or master; ahead/behind
+  // stay off unless the checkout is on it, since they count the current branch. A
+  // worktree row is named after its branch, so the repo or branch goes when the name
+  // already says it. When the row is full, it and the name both start from their text's
+  // width and give way in proportion.
   gitTail(g, tree, name, t) {
-    const raw = g.branch ?? "detached";
+    const anchor = tree ? null : g.defaultBranch;
+    const raw = anchor ?? g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
     const label = emoji ? name.slice(emoji.length).trim().toLowerCase() : fullName;
@@ -521,8 +541,10 @@ export class SpaceList {
       const text = a.toLowerCase();
       return text === fullName || text === label;
     };
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
+    const branch = !anchor && (same(raw) || raw === "master" || raw === "main") ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
+    // The checkout's counts are the default branch's only when it is on it.
+    const counts = !anchor || g.branch === anchor;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_auto()
@@ -533,8 +555,8 @@ export class SpaceList {
       .text_size(11.5)
       .text_color(t.dim)
       .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).truncate().tooltip(where).child(where)))
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
+      .when(counts && g.ahead > 0, (el) => el.child(div().flex_none().child(`\u2191${g.ahead}`)))
+      .when(counts && g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
 
   row({ w, i, g, tree }, t, fill, fromIndex, sp) {
