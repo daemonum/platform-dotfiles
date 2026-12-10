@@ -12,6 +12,7 @@ command returns "ask" so the user gets a permission prompt. Anything
 unparseable or unexpected is denied (fail closed). Merging is always denied.
 """
 import json
+import os
 import re
 import shlex
 import sys
@@ -26,21 +27,36 @@ GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"
 BRANCH_RE = re.compile(r"\A(feature|fix|chore|refactor|docs)/[a-z0-9]+(-[a-z0-9]+)*\Z")
 BASES = {"main", "master"}
 
-# Agents that run as visible hc terminals, one per worktree.
-HC_AGENTS = {"builder", "debugger", "runner", "reviewer"}
+# Agents that run as visible hc terminals. hc names are unique across live terminals:
+# ROLE or ROLE-SLUG, the role matching the command.
+AGENT_NAME_RE = re.compile(
+    r"\A(builder|debugger|runner|reviewer)(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?\Z")
 # Claude flags that would skip prompts or pick a session: never allowed here.
 REVIEWER_DENY = {"--dangerously-skip-permissions", "--permission-mode", "-p", "--print"}
+
 
 # A path component that cannot escape, or hide, the allowed location.
 def seg_ok(seg, chars=r"[A-Za-z0-9._-]+"):
     return bool(re.fullmatch(chars, seg)) and seg not in (".", "..")
 
 
+HOME = os.path.expanduser("~")
+
+
 def home_rest(path):
-    """Path below HOME (``~`` or ``/Users/NAME``), or None."""
+    """Path below the real HOME (``~`` or its absolute form), or None."""
     if path.startswith("~/"):
         return path[2:]
-    match = re.fullmatch(r"/Users/[A-Za-z0-9._-]+/(.+)", path)
+    if path.startswith(HOME + "/"):
+        return path[len(HOME) + 1:]
+    return None
+
+
+def agent_role(name):
+    """ROLE from an hc agent name (ROLE or ROLE-SLUG, at most 32 chars), else None."""
+    if len(name) > 32:
+        return None
+    match = AGENT_NAME_RE.fullmatch(name)
     return match.group(1) if match else None
 
 
@@ -55,7 +71,10 @@ def is_worktree_path(path):
 
 
 def is_cwd(path):
-    """HOME/Code/... or HOME/.herdr/worktrees/..., no .. components."""
+    """HOME/Code/... or HOME/.herdr/worktrees/..., no .. components.
+
+    Symlinks are not resolved: cwd is not a write, so a lexical check is enough.
+    """
     rest = home_rest(path)
     if rest is None:
         return False
@@ -129,6 +148,37 @@ def tokenize(cmd):
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     return list(lex)
+
+
+EXPAND_DENY = set("{}*?[]$`")
+
+
+def expansion_denied(cmd):
+    """Deny shell expansion outside single quotes: braces, globs, ``$`` and backticks.
+
+    Tilde stays allowed (worktree paths use it). Quotes and backslash escapes are
+    tracked so a single-quoted prompt such as ``'a {b} $c'`` stays literal.
+    """
+    quote = None
+    i = 0
+    while i < len(cmd):
+        c = cmd[i]
+        if quote == "'":
+            if c == "'":
+                quote = None
+            i += 1
+            continue
+        if c == "\\":
+            i += 2
+            continue
+        if c == "'" and quote is None:
+            quote = "'"
+        elif c == '"':
+            quote = None if quote == '"' else '"'
+        elif c in EXPAND_DENY:
+            return "shell expansion (%s) is not allowed outside single quotes" % c
+        i += 1
+    return None
 
 
 def segments(tokens):
@@ -314,7 +364,7 @@ def check_hc_agent(name, cmd):
     if not cmd:
         return "hc run needs a command after --"
     if name == "builder":
-        if (len(cmd) == 3 and cmd[0] == "opencode" and cmd[1] in ("--prompt", "-p")
+        if (len(cmd) == 3 and cmd[0] == "opencode" and cmd[1] == "--prompt"
                 and prompt_ok(cmd[2])):
             return None
         return "builder must run: opencode --prompt <prompt>"
@@ -366,14 +416,15 @@ def check_hc_run(args):
     if not {"--name", "--cwd", "--label"} <= seen:
         return "hc run needs --name, --cwd and --label branch=<branch>"
     name = values["--name"]
-    if name not in HC_AGENTS:
-        return "hc run --name must be builder, debugger, runner or reviewer"
+    role = agent_role(name)
+    if role is None:
+        return "hc run --name must be ROLE or ROLE-SLUG (builder, debugger, runner or reviewer; lowercase kebab slug, at most 32 chars)"
     if not is_cwd(values["--cwd"]):
         return "hc run --cwd must be under ~/Code/ or ~/.herdr/worktrees/"
     label = values["--label"]
     if not label.startswith("branch=") or not BRANCH_RE.fullmatch(label[len("branch="):]):
         return "hc run --label must be branch=<type>/<slug>"
-    return check_hc_agent(name, args[i + 1:])
+    return check_hc_agent(role, args[i + 1:])
 
 
 def check_hc_wait(args):
@@ -382,8 +433,8 @@ def check_hc_wait(args):
             return "hc wait --children needs all or any"
         rest = args[2:]
     else:
-        if not args or args[0] not in HC_AGENTS:
-            return "hc wait needs one of builder, debugger, runner, reviewer or --children"
+        if not args or agent_role(args[0]) is None:
+            return "hc wait needs builder, debugger, runner or reviewer (ROLE or ROLE-SLUG) or --children"
         rest = args[1:]
     if rest and (len(rest) != 2 or rest[0] != "--timeout"
                  or not re.fullmatch(r"[0-9]+", rest[1])):
@@ -393,7 +444,7 @@ def check_hc_wait(args):
 
 def check_hc_send(args):
     pos, flags = scan(args, value_flags={"--if", "--timeout"}, bool_flags={"--wait"})
-    if pos is None or len(pos) != 2 or pos[0] not in HC_AGENTS:
+    if pos is None or len(pos) != 2 or agent_role(pos[0]) is None:
         return "hc send needs <agent> <text> and no --force"
     if not pos[1] or pos[1].startswith("-"):
         return "hc send needs exactly one text argument"
@@ -465,7 +516,7 @@ def check_hc(args):
     elif args[:1] == ["send"]:
         return check_hc_send(args[1:])
     elif args[:1] in (["kill"], ["rm"]):
-        ok = len(args) == 2 and args[1] in HC_AGENTS
+        ok = len(args) == 2 and agent_role(args[1]) is not None
     else:
         ok = False
     return None if ok else "hc: only read-only subcommands are allowed"
@@ -527,8 +578,9 @@ def main():
     try:
         data = json.load(sys.stdin)
         cmd = data["tool_input"]["command"]
-        if "`" in cmd or "$(" in cmd or "<(" in cmd or ">(" in cmd:
-            deny("command substitution is not allowed.")
+        bad = expansion_denied(cmd)
+        if bad:
+            deny(bad + ".")
         segs = list(segments(tokenize(cmd)))
         asking = False
         for seg in segs:
