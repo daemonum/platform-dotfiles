@@ -525,14 +525,14 @@ export class SpaceList {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". A space is anchored
-  // to its repo's default branch, shown even when that is main or master; ahead/behind
-  // stay off unless the checkout is on it, since they count the current branch. A
-  // worktree row is named after its branch, so the repo or branch goes when the name
+  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". A main checkout is
+  // anchored to its repo's default branch, shown even when that is main or master;
+  // ahead/behind stay off unless the checkout is on it. A linked worktree is not
+  // anchored: it shows its own branch and counts. The repo or branch goes when the name
   // already says it. When the row is full, it and the name both start from their text's
   // width and give way in proportion.
   gitTail(g, tree, name, t) {
-    const anchor = tree ? null : g.defaultBranch;
+    const anchor = tree || g.linked ? null : g.defaultBranch;
     const raw = anchor ?? g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -541,7 +541,7 @@ export class SpaceList {
       const text = a.toLowerCase();
       return text === fullName || text === label;
     };
-    const branch = !anchor && (same(raw) || raw === "master" || raw === "main") ? "" : raw;
+    const branch = same(raw) || (!anchor && (raw === "master" || raw === "main")) ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     // The checkout's counts are the default branch's only when it is on it.
     const counts = !anchor || g.branch === anchor;

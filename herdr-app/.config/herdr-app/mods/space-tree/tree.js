@@ -1,6 +1,6 @@
-// Agents under the spaces list: an agent on the space repo's default branch sits
-// directly below it; agents on other branches group under a branch row. Helpers stay
-// under their parent.
+// Agents under the spaces list: an agent on the space's home branch (a linked
+// worktree's own, else the repo's default) sits directly below it; agents on other
+// branches group under a branch row. Helpers stay under their parent.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -32,8 +32,8 @@ export class SpaceTree {
   rows(t, { w, g }) {
     const list = this.agents.filter(a => a.space === w.id && !this.nested.has(a.address));
     if (!list.length) return [];
-    // Unknown default branch: treat main and master like it, as before.
-    const home = g?.defaultBranch ? [g.defaultBranch] : ["main", "master"];
+    // A linked worktree's own branch is home; unknown default branch: main and master.
+    const home = g?.linked ? [g.branch] : g?.defaultBranch ? [g.defaultBranch] : ["main", "master"];
     const direct = [];
     const grouped = new Map();
     for (const a of list) {
