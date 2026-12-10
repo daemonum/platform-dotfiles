@@ -41,7 +41,7 @@ def seg_ok(seg, chars=r"[A-Za-z0-9._-]+"):
 
 
 def is_flag(text):
-    """True when a token reads as a flag even after a line continuation's whitespace."""
+    """True when a token reads as a flag after any leading whitespace."""
     return text.lstrip().startswith("-")
 
 
@@ -313,7 +313,7 @@ def check_opencode_run(args):
         name, sep, value = a.partition("=")
         if name in OPENCODE_VALUE_FLAGS:
             if not sep:
-                if i + 1 >= len(args):
+                if i + 1 >= len(args) or is_flag(args[i + 1]):
                     return "opencode run %s needs a value" % name
                 value = args[i + 1]
                 i += 1

@@ -136,6 +136,9 @@ DENY = [
     "opencode run --agent builder --continue 'do it'",
     "opencode run --agent builder --fork -s ses_1 'do it'",
     "opencode run --agent builder --format xml 'do it'",
+    "opencode run --agent builder --title --auto 'x'",
+    "opencode run --agent builder -s --auto 'x'",
+    "opencode run --agent builder --session --auto 'x'",
     "opencode run --agent 'builder\n' 'do it'",
     "opencode run --agent runner 'kubectl get ns' && rm x",
     "opencode", "opencode reload x", "opencode serve", "opencode plugin add x", "opencode auth login",
@@ -162,6 +165,7 @@ DENY = [
     "hc run --bg --name reviewer --cwd ~/Code/x --label branch=fix/y -- claude --agent reviewer \\\n--dangerously-skip-permissions",
     "hc run --bg --name debugger --cwd ~/Code/x --label branch=fix/y -- opencode run --agent debugger \\\n--auto",
     "hc send builder-x \\\n--force",
+    "opencode run --agent builder \"do \\\n--auto\"",
     # ANSI-C quoting and escapes must not hide a flag or an expansion
     "opencode run --agent builder $'\\x2d\\x2dauto'",
     "opencode run --agent builder $\"--auto\"",
