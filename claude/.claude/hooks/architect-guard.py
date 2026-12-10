@@ -295,6 +295,20 @@ def prompt_ok(text):
     return bool(text) and not text.startswith("-")
 
 
+def only_flags(args, value_flags):
+    """True when args use just these flags, each with a value, and a prompt."""
+    i = 0
+    while i < len(args):
+        name, sep, _ = args[i].partition("=")
+        if name in value_flags:
+            i += 1 if sep else 2
+        elif args[i].startswith("-"):
+            return False
+        else:
+            i += 1
+    return True
+
+
 def check_hc_agent(name, cmd):
     """The command after `hc run ... --` must match the agent's name."""
     if not cmd:
@@ -310,6 +324,8 @@ def check_hc_agent(name, cmd):
         decision = check_opencode_run(cmd[2:])
         if decision is not None and decision is not ASK:
             return decision
+        if not only_flags(cmd[2:], {"--agent", "--format"}):
+            return "%s only takes --agent and --format" % name
         if not agent_named(cmd[2:], name):
             return "hc run --name %s must run opencode run --agent %s" % (name, name)
         return ASK if name == "runner" else None
