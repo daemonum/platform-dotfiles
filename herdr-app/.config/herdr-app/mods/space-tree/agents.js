@@ -3,7 +3,7 @@ import { h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
-const urgency = status => rank[status] ?? 0;
+export const urgency = status => rank[status] ?? 0;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
@@ -50,14 +50,14 @@ function age(ms) {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
-function appIcon(program, size, t) {
+export function appIcon(program, size, t) {
   if (!program?.icon) return null;
   return program.tint
     ? svg(program.icon).size(size).flex_none().text_color(t.foreground)
     : image(program.icon).size(size).flex_none();
 }
 
-function mark(t, status, compact = false) {
+export function mark(t, status, compact = false) {
   if (status === "blocked") return h_flex().h(18).px(compact ? 4 : 6).flex_none().items_center().justify_center().rounded(5)
     .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
   const slot = h_flex().w(14).flex_none().items_center().justify_center();
@@ -69,13 +69,32 @@ function mark(t, status, compact = false) {
 
 // Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
 // each time: several copies of this mod share the store, and none may write over another's click.
-function helperChoices() {
+export function helperChoices() {
   try {
     const value = JSON.parse(localStorage.getItem("helpers.folded") ?? "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch { return {}; }
 }
-const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
+export const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
+
+// Sub-agent families from terminals() by parent, with the tree lines rows draw.
+export function helperFamilies(all, listed) {
+  const families = new Map();
+  for (const k of all) {
+    if (!k.parent || k.state !== "live") continue;
+    if (!families.has(k.parent)) families.set(k.parent, []);
+    families.get(k.parent).push(k);
+  }
+  const tree = (parent, lead = []) => {
+    const members = families.get(parent) ?? [];
+    return members.flatMap((k, i) => {
+      const last = i === members.length - 1;
+      const status = listed.get(k.address) ?? (k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status);
+      return [{ terminal: k, status, lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
+    });
+  };
+  return new Map([...families.keys()].map(parent => [parent, tree(parent)]));
+}
 
 export class AgentList {
   constructor(cx, persist) {
@@ -258,23 +277,9 @@ export class AgentList {
       return { ...agent, pinned: request.pinned };
     });
     const listed = new Map(list.map(a => [a.address, a.status]));
-    const families = new Map();
-    for (const k of all) {
-      if (!k.parent || k.state !== "live") continue;
-      if (!families.has(k.parent)) families.set(k.parent, []);
-      families.get(k.parent).push(k);
-    }
-    const tree = (parent, lead = []) => {
-      const members = families.get(parent) ?? [];
-      return members.flatMap((k, i) => {
-        const last = i === members.length - 1;
-        const status = listed.get(k.address) ?? (k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status);
-        return [{ terminal: k, status, lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
-      });
-    };
-    const helpers = new Map(list.map(a => [a.address, tree(a.address)]));
-    const nested = new Set([...helpers.values()].flatMap(ks => ks.map(k => k.terminal.address)));
-    const status = a => [a.status, ...helpers.get(a.address).map(k => k.status === "done" ? "idle" : k.status)]
+    const helpers = helperFamilies(all, listed);
+    const nested = new Set(list.flatMap(a => (helpers.get(a.address) ?? []).map(k => k.terminal.address)));
+    const status = a => [a.status, ...(helpers.get(a.address) ?? []).map(k => k.status === "done" ? "idle" : k.status)]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
     const now = Date.now();
     this.track(list, now);
