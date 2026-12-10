@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -I
 """PreToolUse guard for the Architect/Reviewer session.
 
-Claude may only READ, hand work to OpenCode agents (`opencode run`) and, with the
-user's approval, ship a branch.
+Claude may only READ, hand work to OpenCode agents (`opencode run`), use read-only
+hc/herdr/herdr-app commands, and, with the user's approval, ship a branch.
 Every Bash command is parsed with shlex; each pipeline segment must match the
 allowlist below or the call is denied. A single-segment `git push -u origin
 <branch>`, `gh pr create --base <main|master> --head <branch> ...` or
@@ -212,24 +212,89 @@ def check_opencode(args):
     return "opencode: only run (builder/debugger/runner), reload, --version and debug agents"
 
 
-# Read-only helper CLIs. Only these subcommands (with plain arguments), --help and
-# --skill are allowed; everything else (run, send, keys, kill, bare invocations)
-# is denied.
-HC_READ = {("ls",), ("get",), ("read",), ("templates",), ("machine", "ls")}
-HERDR_APP_READ = {("ls",), ("status",), ("commands",), ("--help",), ("--skill",)}
-HERDR_READ = {("status",), ("--help",), ("--skill",),
-              ("agent", "list"), ("agent", "get"), ("agent", "read"),
-              ("pane", "list"), ("pane", "read")}
+# Read-only helper CLIs. Only the exact shapes below are allowed: help for the
+# bare tool or one single subcommand, --skill, and the listed read subcommands
+# with a small set of flags. Everything else (run, send, keys, kill, extra
+# positionals, unknown flags) is denied.
+HC_READ_FLAGS = {"--table", "--all", "--json"}
+HERDR_SOURCES = {"visible", "recent", "recent-unwrapped", "detection"}
 
 
-def check_subcommands(name, args, allowed, trailing_help=False):
-    if trailing_help and args[-1:] == ["--help"]:
-        return None
-    for sub in allowed:
-        if args[:len(sub)] == list(sub):
-            if not any(a.startswith("-") for a in args[len(sub):]):
+def scan(args, value_flags=(), bool_flags=()):
+    """Return (positionals, flags) or None on an unknown/duplicated/malformed flag."""
+    positional, flags = [], {}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in bool_flags:
+            if a in flags:
                 return None
-    return "%s: only read-only subcommands are allowed" % name
+            flags[a] = True
+            i += 1
+        elif a in value_flags:
+            if a in flags or i + 1 >= len(args) or args[i + 1].startswith("-"):
+                return None
+            flags[a] = args[i + 1]
+            i += 2
+        elif a.startswith("-"):
+            return None
+        else:
+            positional.append(a)
+            i += 1
+    return positional, flags
+
+
+def help_only(args):
+    """Allow `tool --help` and `tool <single subcommand> --help`, nothing else."""
+    return args[-1:] == ["--help"] and (len(args) == 1 or
+                                        (len(args) == 2 and not args[0].startswith("-")))
+
+
+def check_hc(args):
+    if help_only(args) or args == ["--skill"]:
+        return None
+    pos = flags = None
+    if args[:1] in (["ls"], ["templates"]):
+        pos, flags = scan(args[1:], bool_flags=HC_READ_FLAGS if args[0] == "ls" else {"--json"})
+        ok = pos == []
+    elif args[:2] == ["machine", "ls"]:
+        pos, flags = scan(args[2:], bool_flags={"--json"})
+        ok = pos == []
+    elif args[:1] == ["get"]:
+        pos, flags = scan(args[1:], bool_flags={"--json"})
+        ok = pos is not None and len(pos) == 1
+    elif args[:1] == ["read"]:
+        pos, flags = scan(args[1:], value_flags={"--lines"}, bool_flags={"--json"})
+        ok = pos is not None and len(pos) == 1 and re.fullmatch(r"[0-9]+", flags.get("--lines", "0"))
+    else:
+        ok = False
+    return None if ok else "hc: only read-only subcommands are allowed"
+
+
+def check_herdr_app(args):
+    if help_only(args) or args in (["--skill"], ["ls"], ["status"], ["commands"]):
+        return None
+    return "herdr-app: only read-only subcommands are allowed"
+
+
+def check_herdr(args):
+    if help_only(args) or args in (["--skill"], ["status"]):
+        return None
+    sub = args[:2]
+    if sub in (["agent", "list"], ["pane", "list"]):
+        pos, flags = scan(args[2:], value_flags={"--workspace"})
+        ok = pos == []
+    elif sub == ["agent", "get"]:
+        pos, flags = scan(args[2:], value_flags={"--workspace"})
+        ok = pos is not None and len(pos) == 1
+    elif sub in (["agent", "read"], ["pane", "read"]):
+        pos, flags = scan(args[2:], value_flags={"--lines", "--source"})
+        ok = (pos is not None and len(pos) == 1
+              and re.fullmatch(r"[0-9]+", flags.get("--lines", "0"))
+              and flags.get("--source", "visible") in HERDR_SOURCES)
+    else:
+        ok = False
+    return None if ok else "herdr: only read-only subcommands are allowed"
 
 
 def check(seg):
@@ -246,11 +311,11 @@ def check(seg):
     if head == "gh":
         return check_gh(args)
     if head == "hc":
-        return check_subcommands("hc", args, HC_READ, trailing_help=True)
+        return check_hc(args)
     if head == "herdr-app":
-        return check_subcommands("herdr-app", args, HERDR_APP_READ)
+        return check_herdr_app(args)
     if head == "herdr":
-        return check_subcommands("herdr", args, HERDR_READ)
+        return check_herdr(args)
     if head in READ_ONLY:
         return None
     return "%s is not on the architect allowlist" % head
