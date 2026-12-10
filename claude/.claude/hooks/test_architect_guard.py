@@ -37,9 +37,15 @@ ALLOW = [
     "hc ls",
     "hc machine ls",
     "hc run --help",
+    "hc --skill",
+    "hc ls --table",
+    "hc ls --all",
+    "hc read t1 --lines 100",
+    "hc read t1 --json",
     "herdr-app status",
     "herdr agent list",
     "herdr pane read pane-1",
+    "herdr pane read p1 --lines 50 --source recent-unwrapped",
     "herdr --help",
 ]
 
@@ -70,6 +76,10 @@ DENY = [
     "git switch -f fix/x", "git switch --discard-changes fix/x", "git switch -C fix/x",
     # helper CLIs: only read-only subcommands
     "hc run x", "hc send t1 hi", "herdr-app do tab.new", "herdr", "herdr-app",
+    # help only for the bare tool or one subcommand; flags/positionals are validated
+    "hc run x --help", "hc exec touch x --help", "hc file write p --help",
+    "hc read t1 && hc kill t1", "hc ls --bogus", "hc read t1 --lines abc",
+    "herdr pane read p1 --source bad", "herdr-app ls extra", "hc get t1 2",
     # opencode: only run with a known agent, allowed flags and one prompt
     "opencode run 'do it'", "opencode run --agent build 'do it'",
     "opencode run --agent builder", "opencode run --agent builder a b",
