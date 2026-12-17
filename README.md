@@ -1,6 +1,6 @@
 # platform-dotfiles
 
-This repository lets AI agents work on infrastructure repositories without pushing to `main` or touching live clusters, using guardrails built into its Git and AI-agent workflows. It is a personal macOS workstation configuration managed as a GNU Stow dotfiles repository: configuration for zsh, tmux, Ghostty, Starship, Herdr.app, OpenCode, and Claude Code is versioned as separate Stow packages and linked into `$HOME`. The agent setup is deliberately least-privilege: a facilitator that cannot edit files plans, a fail-closed hook allowlist restricts its Bash commands, and implementation work runs in isolated git worktrees under scoped builder, debugger, runner, and reviewer roles.
+Dotfiles for a macOS platform-engineering workstation, built so AI coding agents can work on infrastructure repos without pushing to `main` or touching live clusters. It is a personal macOS workstation configuration managed as a GNU Stow dotfiles repository: configuration for zsh, tmux, Ghostty, Starship, Herdr.app, OpenCode, and Claude Code is versioned as separate Stow packages and linked into `$HOME`. The agent setup is deliberately least-privilege: a facilitator that cannot edit files plans, a fail-closed hook allowlist restricts its Bash commands, and implementation work runs in isolated git worktrees under scoped builder, debugger, runner, and reviewer roles.
 
 ## Highlights
 
@@ -57,4 +57,4 @@ After the first command, `~/.stowrc` supplies the `$HOME` target for later `stow
 - **Guardrails over trust:** global Git hooks enforce branch and commit conventions; the agent hook fails closed on unparseable or unexpected commands.
 - **Least privilege:** the planner cannot edit files, the reviewer cannot edit, the runner cannot edit, and a deny-list blocks common OpenTofu/Terraform, kubectl, helm, talosctl and flux mutations for agents; applies are left to a human.
 - **Small reviewable changes:** one branch per task, one worktree per task, Conventional Commits, and no commits on `main`/`master`.
-- **No secrets in the repo:** shell history, completion cache, OpenCode runtime state, and the local secrets folder are git-ignored; `.zshrc` sources the git-ignored `$ZDOTDIR/.secrets.d/secrets.zsh`, and agent settings deny reading `.env` and state files.
+- **No secrets in the repo:** shell history, completion cache, OpenCode runtime state, and the local secrets folder are git-ignored; `.zshrc` sources the git-ignored `$ZDOTDIR/.secrets.d/secrets.zsh`; Claude settings deny `Read` on `.env`, `.env.*`, `*.tfstate`, and `*.tfstate.*` files, while the OpenCode builder, debugger, and runner deny `cat` on `.env` files.
