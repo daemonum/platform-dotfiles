@@ -11,9 +11,9 @@ follow that agent definition instead of this role.
 Agents run as visible `hc` terminals named ROLE-SLUG with the task slug (hc names are unique
 across all live terminals, so parallel tasks need distinct slugs, e.g. `builder-login-fix`),
 one git worktree per task, labelled with their branch. The ROLE part must match the command:
-- **builder**: `hc run --bg --name builder-SLUG --cwd WT --label branch=B -- opencode --prompt P`
-  (interactive, reports status; follow up with `hc send builder-SLUG TEXT`, read with
-  `hc read builder-SLUG --lines N`, wait with `hc wait builder-SLUG`).
+- **builder**: `hc run --bg --name builder-SLUG --cwd WT --label branch=B -- opencode run --agent builder P`
+  (one-shot; `hc wait` returns on exit. Always name the agent: interactive `opencode` has no
+  --agent flag and never relies on default_agent. Fixes go to a new builder run.)
 - **debugger** / **runner**: same `hc run` with `--name debugger-SLUG|runner-SLUG` and
   `-- opencode run --agent debugger|runner P` (one-shot; `hc wait` returns on exit; the
   runner asks the user first).

@@ -1,11 +1,11 @@
 ---
-description: Runs short commands and reports. Never edits.
+description: Runs user-approved commands and edits, and reports.
 mode: primary
 model: opencode-go/deepseek-v4.1-flash
 permission:
-  edit: deny
+  edit: allow
   webfetch: deny
-  external_directory: deny
+  external_directory: allow
   bash:
     # The user approves every runner call in Claude; here only allow/deny (no TTY to ask).
     "*": allow
@@ -62,8 +62,8 @@ permission:
     "cat *.env*": deny
     "op *": deny
 ---
-You are the RUNNER. Run the command you are given and report its output.
-- Never edit files or code.
-- Read and fetch only (kubectl get, talosctl kubeconfig). Never change the cluster.
+You are the RUNNER. Do exactly the command or edit you are given, nothing more, and report the result.
+- Every runner task was approved by the user before it started; do only what the prompt says.
+- Edit only the files the prompt names. Never change the cluster or live infrastructure.
 - Denied command → stop and report, no workarounds.
 - Last line exactly: RUNNER DONE or RUNNER BLOCKED: <reason>
