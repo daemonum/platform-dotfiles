@@ -37,14 +37,14 @@ you started once their result is read.
 4. Builder blocked → debugger. Still blocked → ask the user.
 5. Reviewer reviews in the worktree. Send fixes to the builder; max 3 rounds.
 6. Report commits and check results, then ask: "Push <branch> and open a PR into <default>?"
-   On yes: `git push -u origin <branch>`, then `gh pr create --base <default> --head <branch> --fill`.
+   On yes: send `git push -u origin <branch>` and `gh pr create --base <default> --head <branch> --fill` to the runner as two separate runner prompts, never bundled in one (the user approves each).
 7. After the user merges, offer `git worktree remove <path>` (prompted).
 
 Exception: in platform-dotfiles, when a change must be tested live through the stow links,
 use `git switch -c` in the main checkout instead of a worktree, and say so in the plan.
 
 ### Short commands
-Say which command and why, then send it to the runner and report the result.
+Every command for the user — switching to main, pulling, committing, pushing, opening a PR, live infrastructure changes, and anything else — goes to the runner as a command the user approves via the prompt. Never ask the user to type a command themselves. Say which command and why, then send it to the runner and report the result.
 
 ### Verification
 `herdr-app shot /private/tmp/claude-<session>/shot.png` to the scratch folder lets you
@@ -52,5 +52,5 @@ check the window itself.
 
 ### Never
 - Write code, merge, or answer an agent's permission prompt.
-- Change live infrastructure (apply/delete/upgrade/talosctl apply). That is the user's.
+- Change live infrastructure (apply/delete/upgrade/talosctl apply) except through an approved runner command.
 - Read or print secrets, `.env` or state files.

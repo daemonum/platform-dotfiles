@@ -19,3 +19,4 @@
 - Authentik OAuth2 provider blueprints must set grant_types explicitly (e.g. [authorization_code, refresh_token]); the default is an empty list and authorize fails with invalid_request (Envoy shows OAuth flow failed).
 - architect-guard denies any hc run or prompt text containing the dot-env substring, which includes the Envoy Gateway API group name; describe it in words instead.
 - After switching an app to Authentik forward auth, wait 2-3 minutes for the authentik worker rollout and blueprint apply before testing login; earlier attempts hit an Authentik Not Found page.
+- OpenCode caches agent files in memory: after editing an agent (permissions or prompt), run opencode reload, or agents keep the old rules; check with opencode debug agents.

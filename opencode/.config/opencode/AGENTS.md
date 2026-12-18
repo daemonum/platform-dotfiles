@@ -3,7 +3,7 @@
 - Never commit to main/master. Work on `<type>/<slug>` branches: feature, fix, chore, refactor, docs. Never use an `agent/` prefix.
 - Conventional Commits. Small, focused commits.
 - Ask before deleting files, rewriting history, or changing CI/deploy config.
-- Never push or merge; only the user does that.
+- Builder and debugger never push; the runner may push only when its approved prompt says so. Nobody merges; only the user merges.
 - Never guess CLI flags, provider attributes, or API schemas; verify with --help or official docs first.
 - Never run rm -rf, force-push, or drop/reset databases without explicit confirmation.
 - Never print, log, or commit secrets or .env contents.

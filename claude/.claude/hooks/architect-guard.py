@@ -305,8 +305,25 @@ def check_git(args):
     return "git %s is not read-only" % sub
 
 
+def prompt_merges(text):
+    """True when a runner prompt asks to merge or land work on main/master.
+
+    Fails closed: a negated mention such as "do not merge" is denied too.
+    """
+    low = text.lower()
+    return bool(re.search(
+        r"\bmerge(?!-base)\b"
+        r"|\bpush\b.*(?:\s|:)(?:main|master)\b"
+        r"|\bpush\b.*refs/heads/(?:main|master)\b"
+        r"|--no-verify"
+        r"|\ballow_main\b"
+        r"|hookspath"
+        r"|\bgh\s+(?:alias|extension)\b",
+        low))
+
+
 def check_opencode_run(args):
-    agent, prompts = None, 0
+    agent, prompts = None, []
     i = 0
     while i < len(args):
         a = args[i]
@@ -326,12 +343,14 @@ def check_opencode_run(args):
         elif is_flag(a):
             return "opencode run %s is not allowed" % a
         else:
-            prompts += 1
+            prompts.append(a)
         i += 1
     if agent not in OPENCODE_AGENTS:
         return "opencode run needs --agent builder, debugger or runner"
-    if prompts != 1:
+    if len(prompts) != 1:
         return "opencode run needs exactly one quoted prompt argument"
+    if agent == "runner" and prompt_merges(prompts[0]):
+        return "runner prompts may not merge (git merge, gh pr merge, gh api merge)"
     return ASK if agent == "runner" else None
 
 
