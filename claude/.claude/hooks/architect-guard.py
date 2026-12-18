@@ -314,6 +314,7 @@ def prompt_merges(text):
     return bool(re.search(
         r"\bmerge(?!-base)\b"
         r"|\bpush\b.*(?:\s|:)(?:main|master)\b"
+        r"|\bpush\b.*refs/heads/(?:main|master)\b"
         r"|--no-verify"
         r"|\ballow_main\b"
         r"|hookspath"

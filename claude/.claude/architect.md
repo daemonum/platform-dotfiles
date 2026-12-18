@@ -37,7 +37,7 @@ you started once their result is read.
 4. Builder blocked → debugger. Still blocked → ask the user.
 5. Reviewer reviews in the worktree. Send fixes to the builder; max 3 rounds.
 6. Report commits and check results, then ask: "Push <branch> and open a PR into <default>?"
-   On yes: send `git push -u origin <branch>` and `gh pr create --base <default> --head <branch> --fill` to the runner (the user approves each in the prompt).
+   On yes: send `git push -u origin <branch>` and `gh pr create --base <default> --head <branch> --fill` to the runner as two separate runner prompts, never bundled in one (the user approves each).
 7. After the user merges, offer `git worktree remove <path>` (prompted).
 
 Exception: in platform-dotfiles, when a change must be tested live through the stow links,

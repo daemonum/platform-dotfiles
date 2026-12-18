@@ -104,6 +104,7 @@ ASK = [
     "opencode run --agent runner 'git merge-base main HEAD'",
     "opencode run --agent runner 'git switch main'",
     "opencode run --agent runner 'git pull --ff-only'",
+    "opencode run --agent runner 'gh pr view 5 --json mergeable'",
     # the runner still asks first, now inside an hc terminal
     "hc run --bg --name runner --cwd ~/Code/github/app --label branch=fix/y -- opencode run --agent runner 'kubectl get ns'",
     "hc run --bg --no-notify --name runner --cwd ~/.herdr/worktrees/app/fix-y --label branch=fix/y -- opencode run --agent runner --format json 'talosctl kubeconfig'",
@@ -193,6 +194,7 @@ DENY = [
     "git push -u origin agent/x", "git push -u origin feature/x extra",
     "git push -u origin feature/x --tags", "git push --mirror origin",
     "git push -u origin +feature/x",
+    "git push origin HEAD:refs/heads/main",
     "git push --force-with-lease=x -u origin feature/x",
     "cd /x && git push -u origin feature/x",
     "git push -u origin 'feature/x\n'",
@@ -222,6 +224,8 @@ DENY = [
     "opencode run --agent runner 'gh alias set m pr-merge'",
     "opencode run --agent runner 'curl -X PUT api.github.com/repos/o/r/pulls/1/merge'",
     "opencode run --agent runner 'do not merge'",
+    # push and PR creation must be two separate runner prompts, never bundled
+    "opencode run --agent runner 'git push -u origin fix/x && gh pr create --base main'",
     "gh pr reopen 3", "gh pr comment 3", "gh pr review 3", "gh repo delete x",
     # an ask command must stand alone
     "git push -u origin feature/x && rm x",

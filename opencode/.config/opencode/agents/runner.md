@@ -25,13 +25,22 @@ permission:
     "git push*:main*": deny
     "git push* master*": deny
     "git push*:master*": deny
+    "git push*refs/heads/main*": deny
+    "git push*refs/heads/master*": deny
     "*--no-verify*": deny
+    "git commit -n*": deny
+    "git commit* -n *": deny
     "*ALLOW_MAIN*": deny
     "git -c*": deny
     "git config*hooksPath*": deny
     "*core.hooksPath*": deny
+    "*hookspath*": deny
+    "*HOOKSPATH*": deny
     "gh *merge*": deny
     "gh *Merge*": deny
+    "gh pr view*": allow
+    "gh pr status*": allow
+    "gh pr checks*": allow
     "gh alias*": deny
     "gh extension*": deny
     "gh auth token*": deny
