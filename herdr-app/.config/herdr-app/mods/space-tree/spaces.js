@@ -458,7 +458,10 @@ export class SpaceList {
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       const items = [];
+      let first = true;
       for (const r of rows) {
+        if (!collapsed && !r.tree && !first) items.push(div().id(`space-gap-${r.w.id}`).h(8).flex_none());
+        if (!r.tree) first = false;
         if (r.w.active) this.activeAt = items.length;
         items.push(draw(r), ...agentsUnder(r));
       }
@@ -522,7 +525,10 @@ export class SpaceList {
       const items = [cell(head), ...guidance];
       if (!folded) {
         if (mine.length) {
+          let first = true;
           for (const r of mine) {
+            if (!collapsed && !r.tree && !first) items.push(div().id(`space-gap-${r.w.id}`).h(8).flex_none());
+            if (!r.tree) first = false;
             if (r.w.active) this.activeAt = before + items.length;
             items.push(draw(r), ...agentsUnder(r));
           }
@@ -620,7 +626,7 @@ export class SpaceList {
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).when(!tree, el => el.text_size(14).font_medium()).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }
