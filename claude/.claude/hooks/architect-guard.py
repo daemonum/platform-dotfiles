@@ -376,12 +376,7 @@ def check_hc_agent(name, cmd):
     """The command after `hc run ... --` must match the agent's name."""
     if not cmd:
         return "hc run needs a command after --"
-    if name == "builder":
-        if (len(cmd) == 3 and cmd[0] == "opencode" and cmd[1] == "--prompt"
-                and prompt_ok(cmd[2])):
-            return None
-        return "builder must run: opencode --prompt <prompt>"
-    if name in ("debugger", "runner"):
+    if name in ("builder", "debugger", "runner"):
         if cmd[:2] != ["opencode", "run"]:
             return "%s must run: opencode run --agent %s <prompt>" % (name, name)
         decision = check_opencode_run(cmd[2:])

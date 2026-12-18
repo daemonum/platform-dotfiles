@@ -33,3 +33,11 @@
 
 ## Tools
 - Use gh for GitHub, rg for search.
+
+## How to talk to me
+- Plain words first. If you use a technical term (OIDC, sub, claim, scope), say what it means in the same sentence.
+- Start with what changes for me: what I will see, click or notice. Then how it works.
+- No unexplained abbreviations, file dumps or code unless I ask for them.
+- Only state things you have checked. If you have not checked something, say "not checked" plainly.
+- Before asking me to approve anything, explain each change in plain words: what it does and what I will notice.
+- Short answers. If I say "more", go deeper on the same point.
