@@ -77,7 +77,7 @@ def secret_path(arg):
         return "reading SSH keys is forbidden"
     if any(p in (".netrc", "_netrc") for p in parts):
         return "reading netrc is forbidden"
-    if ".docker/config.json" in low or (".docker" in parts and "config.json" in parts):
+    if ".docker" in parts:
         return "reading Docker config is forbidden"
     if "sops/age" in low or ".config/sops" in low or "sops" in parts:
         return "reading SOPS/age keys is forbidden"
@@ -88,10 +88,16 @@ def secret_path(arg):
         return "reading age keys is forbidden"
     if any(p == ".aws" for p in parts):
         return "reading AWS config is forbidden"
-    if (".config/gh/hosts" in low
-            or (".config" in parts and "gh" in parts and base.startswith("hosts"))):
+    if ".config" in parts and "gh" in parts:
         return "reading gh hosts config is forbidden"
     return None
+
+
+ENV_ACCESS_RE = re.compile(r"(?i)(?<![A-Za-z0-9_])\$?(?:strenv|env)\b")
+
+
+def env_access(text):
+    return "environ" in text.lower() or bool(ENV_ACCESS_RE.search(text))
 
 
 def parse_flags(args, tool, short_bool="", short_value="",
@@ -181,6 +187,25 @@ def is_cwd(path):
     else:
         return False
     return bool(tail) and all(seg_ok(p) for p in tail)
+
+
+RECURSIVE_HIDDEN_OK = {".claude", ".herdr", ".github", ".git"}
+
+
+def recursive_path_ok(path):
+    """None when a recursive tool path stays in an allowed tree and names no hidden folder."""
+    if not path:
+        return "recursive tools need a non-empty path"
+    if path.startswith("~") or path.startswith("/"):
+        if not is_cwd(path):
+            return "recursive tools may only search inside ~/Code or ~/.herdr/worktrees"
+    elif ".." in path.split("/"):
+        return "recursive paths may not contain .."
+    for part in path.split("/"):
+        if (part.startswith(".") and part not in (".", "..")
+                and part not in RECURSIVE_HIDDEN_OK):
+            return "recursive tools may not search hidden paths (%s)" % part
+    return None
 
 
 def is_shot_path(path):
@@ -476,35 +501,112 @@ def check_gh_auth_status(args):
     return None
 
 
+def check_gh_filter_args(args):
+    """Deny env access in gh --jq/-q and --template/-t values."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("--"):
+            name, sep, value = a.partition("=")
+            if name in ("--jq", "--template"):
+                if not sep:
+                    if i + 1 >= len(args):
+                        return "gh %s needs a value" % name
+                    value = args[i + 1]
+                    i += 2
+                else:
+                    i += 1
+                if env_access(value):
+                    return "gh filter program may not access environment variables"
+                continue
+            i += 1
+            continue
+        if a.startswith("-") and a != "-":
+            j = 1
+            consumed_next = False
+            while j < len(a):
+                c = a[j]
+                if c in "qt":
+                    if j + 1 < len(a):
+                        value = a[j + 1:].lstrip("=")
+                    else:
+                        if i + 1 >= len(args):
+                            return "gh -%s needs a value" % c
+                        value = args[i + 1]
+                        consumed_next = True
+                    if env_access(value):
+                        return "gh filter program may not access environment variables"
+                    j = len(a)
+                else:
+                    j += 1
+            i += 2 if consumed_next else 1
+            continue
+        i += 1
+    return None
+
+
+def check_gh_read(sub, rest):
+    bad = check_gh_filter_args(rest)
+    if bad:
+        return bad
+    if sub == "view":
+        for a in rest:
+            if a == "--web" or a.startswith("--web="):
+                return "gh view --web is not allowed"
+            if re.fullmatch(r"-[A-Za-z]*w[A-Za-z]*", a):
+                return "gh view -w is not allowed"
+    return None
+
+
 def check_gh(args):
     if args[:1] == ["pr"] and args[1:2] and args[1] in GH_PR_READ:
-        return None
+        return check_gh_read(args[1], args[2:])
     if args[:2] == ["pr", "create"]:
         return check_gh_pr_create(args[2:])
     if args[:1] == ["api"]:
-        return check_gh_api(args[1:])
+        bad = check_gh_api(args[1:])
+        if bad:
+            return bad
+        return check_gh_filter_args(args[1:])
     if args[:2] == ["auth", "status"]:
         return check_gh_auth_status(args[2:])
     if args[:1] == ["search"] and len(args) >= 2 and not is_flag(args[1]):
-        return None
+        return check_gh_filter_args(args[1:])
     if (args[:1] and args[0] in GH_READ_GROUPS and args[1:2]
             and args[1] in GH_READ_SUBS):
-        return None
+        return check_gh_read(args[1], args[2:])
     return "gh: only read subcommands, a guarded pr create and GET-only api"
 
 
 GIT_CONFIG_SCOPE = {"--local", "--global", "--system", "--worktree"}
 
 
+GIT_CONFIG_KEYS = {"user.name", "user.email", "init.defaultbranch",
+                   "core.editor", "pull.rebase", "push.default"}
+BRANCH_CONFIG_RE = re.compile(
+    r"\Abranch\.[A-Za-z0-9._/-]+\.(remote|merge)\Z", re.IGNORECASE)
+
+
 def check_git_config(args):
     rest = list(args)
     while rest and rest[0] in GIT_CONFIG_SCOPE:
         rest.pop(0)
-    if rest == ["--list"]:
+    if (len(rest) == 2 and rest[0] == "--get"
+            and not is_flag(rest[1])
+            and (rest[1].lower() in GIT_CONFIG_KEYS
+                 or BRANCH_CONFIG_RE.fullmatch(rest[1]))):
         return None
-    if len(rest) == 2 and rest[0] == "--get" and not is_flag(rest[1]):
-        return None
-    return "git config is only allowed as --get <key> or --list"
+    return "git config is only allowed as --get with a safe key"
+
+
+def external_diff_flag(arg):
+    """True for --ext-diff/--textconv or a long-option abbreviation of either."""
+    name = arg.partition("=")[0]
+    if name == "--text":
+        return False
+    if len(name) < 3:
+        return False
+    return "--ext-diff".startswith(name) or "--textconv".startswith(name)
 
 
 def check_git(args):
@@ -514,6 +616,9 @@ def check_git(args):
         return "git --output is not allowed"
     sub = args[0]
     if sub in GIT_READ:
+        for a in args[1:]:
+            if external_diff_flag(a):
+                return "git %s %s is not allowed" % (sub, a.partition("=")[0])
         if sub == "grep":
             for a in args[1:]:
                 if a.startswith("--o"):
@@ -1047,8 +1152,8 @@ def check_awk(args):
         programs.append(positionals[0])
     for program in programs:
         low = program.lower()
-        if any(bad in low for bad in ("system", ">", "|", "getline", "@")):
-            return "awk program may run commands, write files or load extensions"
+        if any(bad in low for bad in ("system", ">", "|", "getline", "@", "environ")):
+            return "awk program may run commands, write files, load extensions or read the environment"
     return None
 
 
@@ -1077,6 +1182,12 @@ def check_uniq(args):
 def check_find(args):
     if any(a.startswith(FIND_DENY) for a in args):
         return "find delete/exec/output actions are not allowed"
+    for a in args:
+        if is_flag(a):
+            continue
+        bad = recursive_path_ok(a)
+        if bad:
+            return bad
     return None
 
 
@@ -1085,8 +1196,29 @@ def check_file(args):
 
 
 def check_tree(args):
-    return flag_check(args, "tree", ("adfC", "LIP",
-                                     ("--noreport", "--dirsfirst"), ()))
+    result = parse_flags(args, "tree", "adfC", "LIP",
+                         ("--noreport", "--dirsfirst"), ())
+    if isinstance(result, str):
+        return result
+    for p in result[0]:
+        bad = recursive_path_ok(p)
+        if bad:
+            return bad
+    return None
+
+
+def check_du(args):
+    result = parse_flags(args, "du", "shackmgbx", "d",
+                         ("--summarize", "--human-readable", "--total",
+                          "--all", "--apparent-size"),
+                         ("--max-depth", "--exclude"))
+    if isinstance(result, str):
+        return result
+    for p in result[0]:
+        bad = recursive_path_ok(p)
+        if bad:
+            return bad
+    return None
 
 
 def check_grep(args):
@@ -1111,8 +1243,8 @@ def check_diff(args):
 
 
 def check_rg(args):
-    return flag_check(args, "rg", (
-        "cFHilnoqsSvwx", "ABCegmtT",
+    result = parse_flags(
+        args, "rg", "cFHilnoqsSvwx", "ABCegmtT",
         {"--line-number", "--ignore-case", "--case-sensitive", "--smart-case",
          "--fixed-strings", "--word-regexp", "--line-regexp", "--invert-match",
          "--count", "--count-matches", "--files-with-matches",
@@ -1120,7 +1252,17 @@ def check_rg(args):
          "--with-filename", "--no-filename", "--heading", "--no-heading",
          "--json", "--vimgrep"},
         {"--regexp", "--glob", "--max-count", "--after-context",
-         "--before-context", "--context", "--type", "--type-not"}))
+         "--before-context", "--context", "--type", "--type-not"})
+    if isinstance(result, str):
+        return result
+    pos, values = result
+    has_regexp = any(name in ("-e", "--regexp") for name, _ in values)
+    paths = pos if (has_regexp or "--files" in args) else pos[1:]
+    for p in paths:
+        bad = recursive_path_ok(p)
+        if bad:
+            return bad
+    return None
 
 
 def check_filter_tool(tool, args, short_bool, short_value,
@@ -1177,7 +1319,7 @@ def check_filter_tool(tool, args, short_bool, short_value,
             pos.append(a)
             i += 1
     for p in pos:
-        if re.search(r"(?i)(?<![A-Za-z0-9_])\$?(?:strenv|env)\b", p):
+        if env_access(p):
             return "%s program may not access environment variables" % tool
     return None
 
@@ -1215,8 +1357,6 @@ TOOL_FLAGS = {
                                "--squeeze-blank", "--show-ends", "--show-tabs",
                                "--show-all", "--show-nonprinting",
                                "--unbuffered"), ()),
-    "date": ("uR", "d", ("--utc", "--rfc-email", "--iso-8601"),
-             ("--date", "--reference")),
     "which": ("as", "", ("--all", "--silent"), ()),
     "basename": ("az", "s", ("--multiple", "--zero"), ("--suffix",)),
     "dirname": ("z", "", ("--zero",), ()),
@@ -1244,10 +1384,50 @@ TOOL_FLAGS = {
                           "--zero-terminated"), ("--output-delimiter",)),
     "stat": ("Lft", "c", ("--dereference", "--file-system", "--terse"),
              ("--format", "--printf")),
-    "cd": ("", "", (), ()),
     "true": ("", "", (), ()),
     "echo": ("neE", "", (), ()),
 }
+
+
+def check_cd(args):
+    result = parse_flags(args, "cd", "", "", (), ())
+    if isinstance(result, str):
+        return result
+    pos = result[0]
+    if len(pos) != 1 or not is_cwd(pos[0]):
+        return "cd is only allowed into ~/Code or ~/.herdr/worktrees paths"
+    return None
+
+
+def check_date(args):
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("+") or re.fullmatch(r"-[uR]+", a):
+            i += 1
+        elif a == "-r":
+            if i + 1 >= len(args) or is_flag(args[i + 1]):
+                return "date -r needs a file"
+            i += 2
+        else:
+            return "date only allows +FORMAT, -u, -R or -r FILE"
+    return None
+
+
+def check_head_tail(tool, args):
+    norm, expect_value = [], False
+    for a in args:
+        if expect_value:
+            norm.append(a)
+            expect_value = False
+        elif a in ("-n", "--lines", "-c", "--bytes"):
+            norm.append(a)
+            expect_value = True
+        elif re.fullmatch(r"-[0-9]+", a):
+            norm.extend(["-n", a[1:]])
+        else:
+            norm.append(a)
+    return flag_check(norm, tool, TOOL_FLAGS[tool])
 
 
 def check_kubectl(args):
@@ -1459,8 +1639,8 @@ def check_terraform(tool, args):
         pos = tf_parse_flags(tool, sub, rest, {"-no-color"}, ())
         if isinstance(pos, str):
             return pos
-        if len(pos) > 1:
-            return "%s output takes at most one name" % tool
+        if pos:
+            return "%s output takes no name" % tool
         return None
     if sub == "fmt":
         pos = tf_parse_flags(
@@ -1516,6 +1696,14 @@ def check(seg):
         return check_rg(args)
     if head == "find":
         return check_find(args)
+    if head == "du":
+        return check_du(args)
+    if head == "cd":
+        return check_cd(args)
+    if head == "date":
+        return check_date(args)
+    if head in ("head", "tail"):
+        return check_head_tail(head, args)
     if head == "file":
         return check_file(args)
     if head == "tree":

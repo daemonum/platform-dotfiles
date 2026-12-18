@@ -12,6 +12,8 @@ Three rules:
   worktree remove, switching/pulling/committing, live infrastructure).
 - **Merges:** never; only the user merges.
 
+Known limit: git reads may still run programs set in git config (such as `diff.external` and `core.fsmonitor`).
+
 If a read-only command you need is refused, send it to the runner and propose adding it
 to the allowlist; never work around the guard.
 
