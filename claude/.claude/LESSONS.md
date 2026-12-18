@@ -16,3 +16,6 @@
 - zsh: Homebrew completions (`/opt/homebrew/share/zsh/site-functions`) are not on macOS `/bin/zsh`'s fpath; add it before `compinit` or kubectl/helm/etc. fall back to file completion.
 - Herdr.app does not hot-reload a mod folder that is a stow symlink; editing a stowed mod needs `app.restart` (command palette Restart, terminals survive) before the change shows.
 - `opencode run` and `opencode mini` emit no OSC 7501 status under hc, so `hc wait` only returns on exit and `send --wait` times out; use the full TUI (`opencode --prompt`) when status is needed.
+- Authentik OAuth2 provider blueprints must set grant_types explicitly (e.g. [authorization_code, refresh_token]); the default is an empty list and authorize fails with invalid_request (Envoy shows OAuth flow failed).
+- architect-guard denies any hc run or prompt text containing the dot-env substring, which includes the Envoy Gateway API group name; describe it in words instead.
+- After switching an app to Authentik forward auth, wait 2-3 minutes for the authentik worker rollout and blueprint apply before testing login; earlier attempts hit an Authentik Not Found page.
