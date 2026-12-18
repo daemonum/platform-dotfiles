@@ -19,8 +19,9 @@ import sys
 
 SEPARATORS = {"|", "&&", "||", ";"}
 
-GIT_READ = {"status", "diff", "log", "show", "rev-parse", "merge-base",
-            "ls-files", "blame", "shortlog", "describe", "cat-file"}
+GIT_READ = {"status", "diff", "log", "show", "rev-parse", "rev-list",
+            "merge-base", "ls-files", "ls-tree", "blame", "shortlog",
+            "describe", "cat-file", "grep"}
 GIT_BRANCH_FLAGS = {"--show-current", "--list", "-a", "-r", "-v", "-vv", "--all"}
 
 # Branch names: <type>/<kebab-slug>, never agent/. Always checked with fullmatch.
@@ -122,9 +123,10 @@ GH_CREATE_VALUE_FLAGS = {"--title", "-t", "--body", "-b"}
 GH_CREATE_BOOL_FLAGS = {"--fill", "--draft"}
 
 READ_ONLY = {"ls", "pwd", "head", "tail", "wc", "cat", "jq", "rg", "tree",
-             "date", "which", "basename", "dirname", "realpath",
+             "date", "which", "basename", "dirname", "realpath", "readlink",
+             "du", "df", "cut", "tr", "column", "nl", "comm", "diff", "stat",
              "cd", "true", "echo"}
-BAD_FLAGS = ("--output", "--pre", "--fix", "--report-path", "-o")
+BAD_FLAGS = ("--pre", "--fix", "--report-path")
 
 # Sentinel returned by check_* when the command needs a permission prompt.
 ASK = object()
@@ -264,24 +266,108 @@ def check_gh_pr_create(args):
     return ASK
 
 
+GH_READ_GROUPS = {"pr", "issue", "run", "workflow", "release", "repo"}
+GH_READ_SUBS = {"view", "list", "status", "checks", "diff"}
+
+
+def check_gh_api(args):
+    """gh api stays read-only: GET only, no fields/input and no graphql."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        low = a.lower()
+        if "graphql" in low:
+            return "gh api graphql is not allowed"
+        if a in ("-f", "-F", "--field", "--raw-field", "--input") or a.startswith(
+                ("-f", "-F", "--field", "--raw-field", "--input")):
+            return "gh api write fields are not allowed"
+        if a in ("-X", "--method") or a.startswith(("-X", "--method=")):
+            if a in ("-X", "--method"):
+                if i + 1 >= len(args) or is_flag(args[i + 1]):
+                    return "gh api %s needs a value" % a
+                method = args[i + 1]
+                i += 1
+            elif a.startswith("--method="):
+                method = a.partition("=")[2]
+            else:
+                method = a[2:].lstrip("=")
+            if method.upper() != "GET":
+                return "gh api only allows GET"
+        i += 1
+    return None
+
+
 def check_gh(args):
     if args[:1] == ["pr"] and args[1:2] and args[1] in GH_PR_READ:
         return None
     if args[:2] == ["pr", "create"]:
         return check_gh_pr_create(args[2:])
-    return "gh: only pr view/list/diff/checks/status and a guarded pr create"
+    if args[:1] == ["api"]:
+        return check_gh_api(args[1:])
+    if args[:2] == ["auth", "status"]:
+        if any(a in ("-t", "--show-token") or a.startswith("--show-token=")
+               for a in args[2:]):
+            return "gh auth status --show-token is not allowed"
+        return None
+    if args[:1] == ["search"] and len(args) >= 2 and not is_flag(args[1]):
+        return None
+    if (args[:1] and args[0] in GH_READ_GROUPS and args[1:2]
+            and args[1] in GH_READ_SUBS):
+        return None
+    return "gh: only read subcommands, a guarded pr create and GET-only api"
+
+
+GIT_CONFIG_SCOPE = {"--local", "--global", "--system", "--worktree"}
+
+
+def check_git_config(args):
+    rest = list(args)
+    while rest and rest[0] in GIT_CONFIG_SCOPE:
+        rest.pop(0)
+    if rest == ["--list"]:
+        return None
+    if len(rest) == 2 and rest[0] == "--get" and not is_flag(rest[1]):
+        return None
+    return "git config is only allowed as --get <key> or --list"
 
 
 def check_git(args):
     if not args:
         return "bare git"
+    if any(a.startswith("--output") for a in args[1:]):
+        return "git --output is not allowed"
     sub = args[0]
     if sub in GIT_READ:
+        if sub == "grep" and any(
+                a.startswith(("-O", "--open-files-in-pager")) for a in args[1:]):
+            return "git grep --open-files-in-pager is not allowed"
         return None
     if sub == "push":
         return check_git_push(args[1:])
     if sub == "branch" and all(a in GIT_BRANCH_FLAGS for a in args[1:]):
         return None
+    if sub == "tag":
+        rest = args[1:]
+        if not rest or (rest[0] in ("-l", "--list")
+                        and all(not is_flag(a) for a in rest[1:])):
+            return None
+        return "git tag is only allowed for listing"
+    if sub == "remote":
+        rest = args[1:]
+        if not rest or all(a in ("-v", "--verbose") for a in rest):
+            return None
+        if (rest[0] == "show" and len(rest) <= 2
+                and all(not is_flag(a) for a in rest[1:])):
+            return None
+        return "git remote is only allowed as -v or show"
+    if sub == "reflog":
+        return None if args[1:2] == ["show"] else "git reflog is only allowed with show"
+    if sub == "stash":
+        if args[1:2] in (["list"], ["show"]):
+            return None
+        return "git stash is only allowed with list or show"
+    if sub == "config":
+        return check_git_config(args[1:])
     if sub == "worktree" and args[1:2] == ["list"]:
         return None
     if sub == "worktree" and args[1:2] == ["add"]:
@@ -579,6 +665,341 @@ def check_herdr(args):
     return None if ok else "herdr: only read-only subcommands are allowed"
 
 
+SED_BOOL_FLAGS = {"-n", "-E", "-r", "-u", "-z", "-s", "--quiet", "--silent",
+                  "--regexp-extended", "--unbuffered", "--zero-terminated",
+                  "--separate", "--sandbox", "--posix", "--debug",
+                  "--follow-symlinks"}
+FIND_DENY = ("-delete", "-exec", "-ok", "-fprint", "-fls")
+AWK_BOOL_FLAGS = {"--posix", "--traditional", "--re-interval", "--sandbox",
+                  "--csv", "--lint", "--lint-old", "--bignum",
+                  "--characters-as-bytes", "--use-lc-numeric",
+                  "--non-decimal-data", "--version", "--help"}
+
+
+def sed_script_unsafe(script):
+    """True when a sed script uses w/W/e or cannot be parsed (fail closed)."""
+    i, n = 0, len(script)
+    while i < n:
+        c = script[i]
+        if c in " \t\n;{}":
+            i += 1
+        elif c == "#":
+            while i < n and script[i] != "\n":
+                i += 1
+        elif c.isdigit():
+            while i < n and script[i].isdigit():
+                i += 1
+        elif c in "$~+!,":
+            i += 1
+        elif c == "/":
+            i += 1
+            while i < n and script[i] != "/":
+                if script[i] == "\\":
+                    i += 1
+                i += 1
+            if i >= n:
+                return True
+            i += 1
+        elif c == "\\":
+            if i + 1 >= n:
+                return True
+            delim = script[i + 1]
+            i += 2
+            while i < n and script[i] != delim:
+                if script[i] == "\\":
+                    i += 1
+                i += 1
+            if i >= n:
+                return True
+            i += 1
+        elif c in "wWe":
+            return True
+        elif c in "sy":
+            if i + 1 >= n:
+                return True
+            delim = script[i + 1]
+            if delim in ("\\", "\n", ""):
+                return True
+            i += 2
+            for _ in range(2):
+                while i < n and script[i] != delim:
+                    if script[i] == "\\":
+                        i += 1
+                    i += 1
+                if i >= n:
+                    return True
+                i += 1
+            if c == "s":
+                while i < n and script[i] not in ";\n \t}":
+                    if script[i] in "wWe":
+                        return True
+                    i += 1
+        elif c in "aic":
+            while i < n and script[i] != "\n":
+                i += 1
+        elif c in ":btT":
+            while i < n and script[i] not in ";\n":
+                i += 1
+        elif c.isalpha() or c in "={}":
+            i += 1
+        else:
+            return True
+    return False
+
+
+def check_sed(args):
+    scripts, positionals = [], []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            positionals.extend(args[i + 1:])
+            break
+        if a.startswith("--"):
+            name, sep, val = a.partition("=")
+            if name == "--in-place":
+                return "sed --in-place is not allowed"
+            if name == "--file":
+                return "sed --file is not allowed"
+            if name == "--expression":
+                if sep:
+                    scripts.append(val)
+                elif i + 1 >= len(args):
+                    return "sed --expression needs a script"
+                else:
+                    i += 1
+                    scripts.append(args[i])
+            elif name == "--line-length":
+                if not sep:
+                    if i + 1 >= len(args):
+                        return "sed --line-length needs a value"
+                    i += 1
+            elif a in SED_BOOL_FLAGS:
+                pass
+            else:
+                return "sed %s is not allowed" % a
+        elif a.startswith("-") and a != "-":
+            j = 1
+            while j < len(a):
+                c = a[j]
+                if c == "i":
+                    return "sed -i is not allowed"
+                if c == "f":
+                    return "sed -f is not allowed"
+                if c == "e":
+                    rest = a[j + 1:]
+                    if rest:
+                        scripts.append(rest)
+                    else:
+                        if i + 1 >= len(args):
+                            return "sed -e needs a script"
+                        i += 1
+                        scripts.append(args[i])
+                    break
+                if c == "l":
+                    if j + 1 < len(a):
+                        break
+                    if i + 1 >= len(args):
+                        return "sed -l needs a value"
+                    i += 1
+                    break
+                if c in "nErsuz":
+                    j += 1
+                    continue
+                return "sed -%s is not allowed" % c
+        else:
+            positionals.append(a)
+        i += 1
+    if not scripts:
+        if not positionals:
+            return "sed needs a script"
+        scripts.append(positionals[0])
+        positionals = positionals[1:]
+    if any(sed_script_unsafe(s) for s in scripts):
+        return "sed script may write files or run commands"
+    return None
+
+
+def check_awk(args):
+    programs, positionals = [], []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            positionals.extend(args[i + 1:])
+            break
+        if a.startswith("--"):
+            name, sep, val = a.partition("=")
+            if name == "--file":
+                return "awk --file is not allowed"
+            if name in ("--field-separator", "--assign"):
+                if not sep:
+                    if i + 1 >= len(args) or is_flag(args[i + 1]):
+                        return "awk %s needs a value" % name
+                    i += 1
+            elif a in AWK_BOOL_FLAGS:
+                pass
+            else:
+                return "awk %s is not allowed" % a
+        elif a.startswith("-") and a != "-":
+            c = a[1]
+            if c == "f":
+                return "awk -f is not allowed"
+            if c in "Fv":
+                if len(a) == 2:
+                    if i + 1 >= len(args) or is_flag(args[i + 1]):
+                        return "awk -%s needs a value" % c
+                    i += 1
+            else:
+                return "awk %s is not allowed" % a
+        else:
+            positionals.append(a)
+        i += 1
+    if not programs:
+        if not positionals:
+            return "awk needs a program"
+        programs.append(positionals[0])
+    for program in programs:
+        low = program.lower()
+        if any(bad in low for bad in ("system", ">", "|", "getline")):
+            return "awk program may run commands or write files"
+    return None
+
+
+def check_sort(args):
+    if any(a.startswith(("-o", "--output")) for a in args):
+        return "sort output file is not allowed"
+    return None
+
+
+def check_uniq(args):
+    positionals = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"):
+            if i + 1 >= len(args) or is_flag(args[i + 1]):
+                return "uniq %s needs a value" % a
+            i += 2
+            continue
+        if a.startswith("-") and a != "-":
+            i += 1
+            continue
+        positionals.append(a)
+        i += 1
+    if len(positionals) > 1:
+        return "uniq output file is not allowed"
+    return None
+
+
+def check_find(args):
+    if any(a.startswith(FIND_DENY) for a in args):
+        return "find delete/exec/output actions are not allowed"
+    return None
+
+
+def check_file(args):
+    if any(a in ("-C", "--compile") or a.startswith("--compile=") for a in args):
+        return "file --compile writes a magic file"
+    return None
+
+
+def check_tree(args):
+    if any(a.startswith(("-o", "--output")) for a in args):
+        return "tree output file is not allowed"
+    return None
+
+
+def check_kubectl(args):
+    if not args:
+        return "bare kubectl"
+    sub, rest = args[0], args[1:]
+    if any(a == "--raw" or a.startswith("--raw=") for a in rest):
+        return "kubectl --raw is not allowed"
+    if sub in ("get", "describe"):
+        for a in rest:
+            low = a.lower()
+            if "secret" in low:
+                return "reading Kubernetes secrets is forbidden"
+            if low == "all" or "all" in low.split(","):
+                return "kubectl %s all is not allowed" % sub
+        return None
+    if sub in {"logs", "top", "explain", "api-resources", "version"}:
+        return None
+    if sub == "config":
+        if rest[:1] == ["view"]:
+            return None
+        if rest[:1] in (["get-contexts"], ["current-context"]):
+            return None
+        return "kubectl config is only allowed as view, get-contexts or current-context"
+    return "kubectl %s is not read-only" % sub
+
+
+def check_helm(args):
+    if not args:
+        return "bare helm"
+    sub, rest = args[0], args[1:]
+    if sub in {"list", "status", "history", "show"}:
+        return None
+    if sub == "get":
+        if rest[:1] in (["notes"], ["metadata"]):
+            return None
+        return "helm get is only allowed for notes or metadata"
+    return "helm %s is not read-only" % sub
+
+
+def check_flux(args):
+    if args[:1] and args[0] in {"get", "stats", "version", "logs"}:
+        return None
+    return "flux: only get, stats, version and logs are allowed"
+
+
+def check_talosctl(args):
+    if not args:
+        return "bare talosctl"
+    sub = args[0]
+    if sub not in {"get", "logs", "version", "health", "dmesg", "services",
+                   "containers"}:
+        return "talosctl %s is not read-only" % sub
+    if sub == "get" and any("secret" in a.lower() for a in args[1:]):
+        return "reading Talos secrets is forbidden"
+    return None
+
+
+def check_terraform(tool, args):
+    if not args:
+        return "bare %s" % tool
+    sub, rest = args[0], args[1:]
+    if sub == "plan":
+        if any(a.startswith(("-out", "--out")) for a in rest):
+            return "%s plan -out is not allowed" % tool
+        return None
+    if sub == "show":
+        if any(a.startswith(("-json", "--json")) for a in rest):
+            return "%s show -json is not allowed" % tool
+        return None
+    if sub in {"validate", "version"}:
+        return None
+    if sub == "providers":
+        if any(not is_flag(a) for a in rest):
+            return "%s providers only lists providers" % tool
+        return None
+    if sub == "output":
+        if any(a.startswith(("-json", "--json", "-raw", "--raw")) for a in rest):
+            return "%s output -json/-raw is not allowed" % tool
+        return None
+    if sub == "fmt":
+        if not any(a == "-check" for a in rest):
+            return "%s fmt is only allowed with -check" % tool
+        for a in rest:
+            if a.startswith("-") and a not in (
+                    "-check", "-diff", "-list", "-recursive", "-no-color",
+                    "-compact-warnings", "-write=false"):
+                return "%s fmt %s is not allowed" % (tool, a)
+        return None
+    return "%s %s is not read-only" % (tool, sub)
+
+
 def check(seg):
     """Return None to allow, ASK to prompt, or a deny reason string."""
     head, args = seg[0], seg[1:]
@@ -586,6 +1007,8 @@ def check(seg):
         return "write-capable flag in %s" % head
     if any(".env" in a and not a.endswith(".example") for a in args):
         return "reading .env files is forbidden"
+    if any(".tfstate" in a for a in args):
+        return "reading state files is forbidden"
     if head == "git":
         return check_git(args)
     if head == "opencode":
@@ -598,6 +1021,35 @@ def check(seg):
         return check_herdr_app(args)
     if head == "herdr":
         return check_herdr(args)
+    if head == "sed":
+        return check_sed(args)
+    if head == "awk":
+        return check_awk(args)
+    if head == "sort":
+        return check_sort(args)
+    if head == "uniq":
+        return check_uniq(args)
+    if head == "yq":
+        if any(a == "-i" or a.startswith(("-i", "--inplace", "--in-place"))
+               for a in args):
+            return "yq in-place edit is not allowed"
+        return None
+    if head == "find":
+        return check_find(args)
+    if head == "file":
+        return check_file(args)
+    if head == "tree":
+        return check_tree(args)
+    if head == "kubectl":
+        return check_kubectl(args)
+    if head == "helm":
+        return check_helm(args)
+    if head == "flux":
+        return check_flux(args)
+    if head == "talosctl":
+        return check_talosctl(args)
+    if head in ("tofu", "terraform"):
+        return check_terraform(head, args)
     if head in READ_ONLY:
         return None
     return "%s is not on the architect allowlist" % head
