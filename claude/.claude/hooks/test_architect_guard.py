@@ -204,6 +204,11 @@ DENY = [
     "gh pr create --base main --head feature/x --",
     # merging/closing/etc. stay denied
     "gh pr merge 3", "gh pr close 3", "gh pr edit 3",
+    # the runner never merges, even when its prompt asks
+    "opencode run --agent runner 'Run: gh pr merge 5'",
+    "hc run --bg --name runner --cwd ~/Code/github/app -- opencode run --agent runner 'git merge main'",
+    "hc run --bg --name runner --cwd ~/Code/github/app -- opencode run --agent runner 'GH API repos/o/r/pulls/1/merge'",
+    "opencode run --agent runner 'Git Merge fix/x into main'",
     "gh pr reopen 3", "gh pr comment 3", "gh pr review 3", "gh repo delete x",
     # an ask command must stand alone
     "git push -u origin feature/x && rm x",
