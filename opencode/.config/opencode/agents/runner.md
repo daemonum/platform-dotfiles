@@ -28,6 +28,7 @@ permission:
     "tofu state*": deny
     "terraform apply*": deny
     "terraform destroy*": deny
+    "terraform import*": deny
     "terraform state*": deny
     "kubectl apply*": deny
     "kubectl create*": deny

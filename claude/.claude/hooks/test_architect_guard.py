@@ -53,14 +53,14 @@ ALLOW = [
     "git worktree add ~/.herdr/worktrees/platform-dotfiles/fix-x -b fix/x main",
     f"git worktree add {HOME}/.herdr/worktrees/app/slug -b docs/y master",
     # agents as visible hc terminals, labelled with their branch
-    "hc run --bg --name builder --cwd ~/Code/github/app --label branch=feature/x -- opencode --prompt 'Implement the plan.'",
-    "hc run --bg --no-notify --name builder --cwd ~/.herdr/worktrees/app/feature-x --label branch=feature/x -- opencode --prompt 'Fix it.'",
+    "hc run --bg --name builder --cwd ~/Code/github/app --label branch=feature/x -- opencode run --agent builder 'Implement the plan.'",
+    "hc run --bg --no-notify --name builder --cwd ~/.herdr/worktrees/app/feature-x --label branch=feature/x -- opencode run --agent builder 'Fix it.'",
     "hc run --bg --name debugger --cwd ~/Code/github/app --label branch=fix/x -- opencode run --agent debugger 'Builder is stuck.'",
     "hc run --bg --name debugger --cwd ~/Code/github/app --label branch=fix/x -- opencode run --agent debugger --format json 'Stuck.'",
     "hc run --bg --name debugger --cwd ~/Code/github/app --label branch=fix/x -- opencode run --agent=debugger --format=json 'Stuck.'",
     "hc run --bg --name reviewer --cwd ~/.herdr/worktrees/app/feature-x --label branch=feature/x -- claude --agent reviewer 'Review the diff.'",
     # ROLE-SLUG names keep parallel tasks apart; the role must match the command
-    "hc run --bg --name builder-login-fix --cwd ~/Code/github/app --label branch=feature/x -- opencode --prompt 'Implement the plan.'",
+    "hc run --bg --name builder-login-fix --cwd ~/Code/github/app --label branch=feature/x -- opencode run --agent builder 'Implement the plan.'",
     "hc run --bg --name debugger-login-fix --cwd ~/Code/github/app --label branch=fix/x -- opencode run --agent debugger 'Stuck.'",
     "hc run --bg --name reviewer-login-fix --cwd ~/Code/github/app --label branch=fix/x -- claude --agent reviewer 'Review the diff.'",
     "hc wait builder-login-fix",
@@ -71,10 +71,10 @@ ALLOW = [
     "hc rm reviewer-login-fix",
     # single-quoted prompts are literal: braces, globs and dollars stay inside them
     "opencode run --agent builder 'Fix {this} [that] * ? $HOME'",
-    "hc run --bg --name builder-shell-chars --cwd ~/Code/github/app --label branch=fix/x -- opencode --prompt 'Use {a,b} [x] * ? $IFS and `ticks`'",
+    "hc run --bg --name builder-shell-chars --cwd ~/Code/github/app --label branch=fix/x -- opencode run --agent builder 'Use {a,b} [x] * ? $IFS and `ticks`'",
     "opencode run --agent builder 'Fix issue #42 first'",
     "opencode run --agent builder 'Use C:\\tmp\\file and \\{braces\\}'",
-    "hc run --bg --name builder-login-fix --cwd ~/Code/x --label branch=fix/y -- opencode --prompt 'Fix #7 with {a,b} and \\backslash'",
+    "hc run --bg --name builder-login-fix --cwd ~/Code/x --label branch=fix/y -- opencode run --agent builder 'Fix #7 with {a,b} and \\backslash'",
     "hc wait builder",
     "hc wait builder --timeout 60",
     "hc wait --children all",
@@ -101,6 +101,8 @@ ASK = [
     # the runner still asks first, now inside an hc terminal
     "hc run --bg --name runner --cwd ~/Code/github/app --label branch=fix/y -- opencode run --agent runner 'kubectl get ns'",
     "hc run --bg --no-notify --name runner --cwd ~/.herdr/worktrees/app/fix-y --label branch=fix/y -- opencode run --agent runner --format json 'talosctl kubeconfig'",
+    # the runner needs no --label and may run in the main checkout
+    "hc run --bg --name runner --cwd ~/Code/github/app -- opencode run --agent runner 'kubectl get ns'",
     # removing a worktree is never silent
     "git worktree remove ~/.herdr/worktrees/app/fix-x",
     f"git worktree remove {HOME}/.herdr/worktrees/app/slug",
@@ -268,6 +270,12 @@ DENY = [
     "hc run --bg --name reviewer --cwd ~/Code/x --label branch=fix/y -- claude --agent reviewer 'x' 'y'",
     "hc run --bg --name builder --cwd ~/Code/x --label branch=fix/y --",
     "hc run --bg --name builder --cwd ~/Code/x --label branch=fix/y",
+    # builder, debugger and reviewer still need a valid branch label; a given runner label is checked
+    "hc run --bg --name builder --cwd ~/Code/x -- opencode run --agent builder 'x'",
+    "hc run --bg --name debugger --cwd ~/Code/x -- opencode run --agent debugger 'x'",
+    "hc run --bg --name reviewer --cwd ~/Code/x -- claude --agent reviewer 'x'",
+    "hc run --bg --name runner --cwd ~/Code/x -- opencode run --agent builder x",
+    "hc run --bg --name runner --cwd ~/Code/x --label foo -- opencode run --agent runner 'x'",
     # hc wait / send / kill / rm: only ROLE or ROLE-SLUG names and their flags
     "hc wait",
     "hc wait t1",

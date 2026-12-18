@@ -14,9 +14,11 @@ one git worktree per task, labelled with their branch. The ROLE part must match 
 - **builder**: `hc run --bg --name builder-SLUG --cwd WT --label branch=B -- opencode run --agent builder P`
   (one-shot; `hc wait` returns on exit. Always name the agent: interactive `opencode` has no
   --agent flag and never relies on default_agent. Fixes go to a new builder run.)
-- **debugger** / **runner**: same `hc run` with `--name debugger-SLUG|runner-SLUG` and
-  `-- opencode run --agent debugger|runner P` (one-shot; `hc wait` returns on exit; the
-  runner asks the user first).
+- **debugger**: same `hc run` with `--name debugger-SLUG` and
+  `-- opencode run --agent debugger P` (one-shot; `hc wait` returns on exit).
+- **runner**: needs no branch or worktree and may run in the main checkout:
+  `hc run --bg --name runner-SLUG --cwd REPO -- opencode run --agent runner P`
+  (one-shot; asks the user first).
 - **reviewer**: same `hc run` with `--name reviewer-SLUG` and `-- claude --agent reviewer P`.
 
 Prompts and `hc send` texts must be single-quoted. Double quotes make the guard deny
