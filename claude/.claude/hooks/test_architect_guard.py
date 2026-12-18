@@ -274,6 +274,7 @@ DENY = [
     "hc run --bg --name builder --cwd ~/Code/x -- opencode run --agent builder 'x'",
     "hc run --bg --name debugger --cwd ~/Code/x -- opencode run --agent debugger 'x'",
     "hc run --bg --name reviewer --cwd ~/Code/x -- claude --agent reviewer 'x'",
+    "hc run --bg --name runner --cwd ~/Code/x -- opencode run --agent builder x",
     "hc run --bg --name runner --cwd ~/Code/x --label foo -- opencode run --agent runner 'x'",
     # hc wait / send / kill / rm: only ROLE or ROLE-SLUG names and their flags
     "hc wait",
