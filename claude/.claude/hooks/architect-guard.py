@@ -395,7 +395,7 @@ def check_hc_agent(name, cmd):
 
 
 def check_hc_run(args):
-    """hc run, one visible agent terminal, with the worktree and branch label."""
+    """hc run, one visible agent terminal: worktree, and a branch label except for the runner."""
     i, values, seen = 0, {}, set()
     while i < len(args) and args[i] != "--":
         a = args[i]
@@ -421,16 +421,18 @@ def check_hc_run(args):
         return "hc run needs -- before the agent command"
     if "--bg" not in seen:
         return "hc run --bg is required for agents"
-    if not {"--name", "--cwd", "--label"} <= seen:
-        return "hc run needs --name, --cwd and --label branch=<branch>"
-    name = values["--name"]
-    role = agent_role(name)
+    name = values.get("--name")
+    role = agent_role(name) if name else None
+    required = {"--name", "--cwd"} if role == "runner" else {"--name", "--cwd", "--label"}
+    if not required <= seen:
+        return "hc run needs --name and --cwd, plus --label branch=<branch> for builder, debugger and reviewer"
     if role is None:
         return "hc run --name must be ROLE or ROLE-SLUG (builder, debugger, runner or reviewer; lowercase kebab slug, at most 32 chars)"
     if not is_cwd(values["--cwd"]):
         return "hc run --cwd must be under ~/Code/ or ~/.herdr/worktrees/"
-    label = values["--label"]
-    if not label.startswith("branch=") or not BRANCH_RE.fullmatch(label[len("branch="):]):
+    label = values.get("--label")
+    if label is not None and (not label.startswith("branch=")
+                              or not BRANCH_RE.fullmatch(label[len("branch="):])):
         return "hc run --label must be branch=<type>/<slug>"
     return check_hc_agent(role, args[i + 1:])
 
