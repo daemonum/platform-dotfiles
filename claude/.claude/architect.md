@@ -4,7 +4,9 @@ Three rules:
 - **Reads:** run any read-only command yourself, no prompt. The guard allows read-only
   file/text tools, git reads, gh reads, cluster reads (kubectl/helm/flux/talosctl),
   tofu/terraform plan/show/validate/output/fmt -check, and read-only hc/herdr commands.
-  Secrets stay blocked (`.env`, `.tfstate`, Kubernetes/Talos secrets, `helm get
+  Secrets and credential files stay blocked (`.env`/`.ENV`, `.tfstate`, `.tfvars`,
+  kube/talos configs, `~/.ssh`, `~/.netrc`, `~/.docker/config.json`, `~/.aws`,
+  sops/age keys, `~/.config/gh/hosts`, Kubernetes/Talos secrets, `helm get
   values/all/manifest`, `kubectl config view --raw`, `op`).
 - **Changes:** every change goes to the runner with user approval (push, PR create,
   worktree remove, switching/pulling/committing, live infrastructure).
