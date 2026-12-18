@@ -444,6 +444,16 @@ export class SpaceList {
       return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
     };
     const agentsUnder = r => collapsed ? [] : this.tree.rows(t, r);
+    const addRows = (items, list, base) => {
+      let first = true;
+      for (const r of list) {
+        if (!collapsed && !r.tree && !first) items.push(div().id(`space-gap-${r.w.id}`).h(8).flex_none());
+        first = false;
+        if (r.w.active) this.activeAt = base + items.length;
+        items.push(draw(r), ...agentsUnder(r));
+      }
+      return items;
+    };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -458,13 +468,7 @@ export class SpaceList {
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       const items = [];
-      let first = true;
-      for (const r of rows) {
-        if (!collapsed && !r.tree && !first) items.push(div().id(`space-gap-${r.w.id}`).h(8).flex_none());
-        if (!r.tree) first = false;
-        if (r.w.active) this.activeAt = items.length;
-        items.push(draw(r), ...agentsUnder(r));
-      }
+      addRows(items, rows, 0);
       return items;
     }
     const machineNames = [null, ...remote];
@@ -524,15 +528,8 @@ export class SpaceList {
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       const items = [cell(head), ...guidance];
       if (!folded) {
-        if (mine.length) {
-          let first = true;
-          for (const r of mine) {
-            if (!collapsed && !r.tree && !first) items.push(div().id(`space-gap-${r.w.id}`).h(8).flex_none());
-            if (!r.tree) first = false;
-            if (r.w.active) this.activeAt = before + items.length;
-            items.push(draw(r), ...agentsUnder(r));
-          }
-        } else items.push(loading(m) ? loadingRow(m) : cell(empty));
+        if (mine.length) addRows(items, mine, before);
+        else items.push(loading(m) ? loadingRow(m) : cell(empty));
       }
       before += items.length;
       return items;
@@ -625,7 +622,7 @@ export class SpaceList {
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
-            .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
+            .child(emoji ? div().text_size(14).child(emoji) : div().size(9).rounded(3).bg(fill))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).when(!tree, el => el.text_size(14).font_medium()).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
