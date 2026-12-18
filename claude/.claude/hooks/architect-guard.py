@@ -69,6 +69,33 @@ def secret_path(arg):
         return "reading tfvars files is forbidden"
     parts = [p for p in low.replace("=", "/").split("/") if p]
     base = parts[-1] if parts else low
+
+    def has_path(*seq):
+        n = len(seq)
+        return any(tuple(parts[i:i + n]) == seq
+                   for i in range(len(parts) - n + 1))
+
+    if has_path(".config", "opencode"):
+        i = next(k for k in range(len(parts) - 1)
+                 if parts[k:k + 2] == [".config", "opencode"])
+        tail = parts[i + 2:]
+        allowed = (".." not in parts
+                   and (tail[:1] == ["agents"]
+                        or tail in (["agents.md"], ["opencode.json"])))
+        if not allowed:
+            return "reading opencode config is forbidden"
+    if ".git-credentials" in parts or has_path(".config", "git", "credentials"):
+        return "reading git credentials is forbidden"
+    if has_path(".local", "share", "opencode"):
+        return "reading opencode data is forbidden"
+    if has_path(".claude", ".credentials.json") or ".claude.json" in parts:
+        return "reading Claude credentials is forbidden"
+    if ".terraform.d" in parts:
+        return "reading Terraform config is forbidden"
+    if any(p in (".npmrc", ".pypirc", ".vault-token") for p in parts):
+        return "reading credential files is forbidden"
+    if ".gnupg" in parts:
+        return "reading GPG keys is forbidden"
     if any(p == ".kube" or p.lstrip("-").startswith("kubeconfig") for p in parts):
         return "reading kube config is forbidden"
     if any(p == ".talos" or p.lstrip("-").startswith("talosconfig") for p in parts):
@@ -546,19 +573,15 @@ def check_gh_filter_args(args):
 
 
 def check_gh_read(sub, rest):
-    bad = check_gh_filter_args(rest)
-    if bad:
-        return bad
-    if sub == "view":
-        for a in rest:
-            if a == "--web" or a.startswith("--web="):
-                return "gh view --web is not allowed"
-            if re.fullmatch(r"-[A-Za-z]*w[A-Za-z]*", a):
-                return "gh view -w is not allowed"
-    return None
+    return check_gh_filter_args(rest)
 
 
 def check_gh(args):
+    for a in args:
+        if a == "--web" or a.startswith("--web="):
+            return "gh --web is not allowed"
+        if re.fullmatch(r"-[A-Za-z]*w[A-Za-z]*", a):
+            return "gh -w is not allowed"
     if args[:1] == ["pr"] and args[1:2] and args[1] in GH_PR_READ:
         return check_gh_read(args[1], args[2:])
     if args[:2] == ["pr", "create"]:
@@ -852,6 +875,8 @@ def check_hc_send(args):
     pos, flags = scan(args, value_flags={"--if", "--timeout"}, bool_flags={"--wait"})
     if pos is None or len(pos) != 2 or agent_role(pos[0]) is None:
         return "hc send needs <agent> <text> and no --force"
+    if agent_role(pos[0]) == "runner":
+        return "the architect may never message the runner"
     if not pos[1] or is_flag(pos[1]):
         return "hc send needs exactly one text argument"
     if flags.get("--if", "idle") not in ("idle", "working"):
@@ -1251,11 +1276,14 @@ def check_rg(args):
          "--files-without-match", "--files", "--only-matching", "--quiet",
          "--with-filename", "--no-filename", "--heading", "--no-heading",
          "--json", "--vimgrep"},
-        {"--regexp", "--glob", "--max-count", "--after-context",
+        {"--regexp", "--glob", "--iglob", "--max-count", "--after-context",
          "--before-context", "--context", "--type", "--type-not"})
     if isinstance(result, str):
         return result
     pos, values = result
+    if any(name in ("-g", "--glob", "--iglob") and not value.startswith("!")
+           for name, value in values):
+        return "rg globs may only exclude files (!pattern)"
     has_regexp = any(name in ("-e", "--regexp") for name, _ in values)
     paths = pos if (has_regexp or "--files" in args) else pos[1:]
     for p in paths:
@@ -1455,7 +1483,9 @@ def check_kubectl(args):
         return None
     if sub == "config":
         if rest[:1] == ["view"]:
-            return None
+            if all(a == "--minify" for a in rest[1:]):
+                return None
+            return "kubectl config view only allows --minify"
         if rest[:1] in (["get-contexts"], ["current-context"]):
             return None
         return "kubectl config is only allowed as view, get-contexts or current-context"
