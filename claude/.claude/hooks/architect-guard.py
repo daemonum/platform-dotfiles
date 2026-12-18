@@ -306,11 +306,19 @@ def check_git(args):
 
 
 def prompt_merges(text):
-    """True when a runner prompt asks to merge a branch or PR."""
+    """True when a runner prompt asks to merge or land work on main/master.
+
+    Fails closed: a negated mention such as "do not merge" is denied too.
+    """
     low = text.lower()
-    if re.search(r"\bgit\s+merge\b", low) or re.search(r"\bgh\s+pr\s+merge\b", low):
-        return True
-    return bool(re.search(r"\bgh\s+api\b", low) and re.search(r"\bmerge\b", low))
+    return bool(re.search(
+        r"\bmerge(?!-base)\b"
+        r"|\bpush\b.*(?:\s|:)(?:main|master)\b"
+        r"|--no-verify"
+        r"|\ballow_main\b"
+        r"|hookspath"
+        r"|\bgh\s+(?:alias|extension)\b",
+        low))
 
 
 def check_opencode_run(args):
