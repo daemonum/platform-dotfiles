@@ -269,8 +269,21 @@ READ_ONLY = {"ls", "pwd", "head", "tail", "wc", "cat", "jq", "rg", "tree",
              "cd", "true", "echo"}
 BAD_FLAGS = ("--pre", "--fix", "--report-path")
 
-# Sentinel returned by check_* when the command needs a permission prompt.
-ASK = object()
+# Returned by check_* when the command needs a permission prompt.
+class Ask:
+    def __init__(self, reason=None):
+        self.reason = reason or "needs your approval before it runs."
+
+
+def runner_reason(prompt):
+    text = " ".join(prompt.split())
+    match = re.search(r"\brun:\s*(.+)", text, re.IGNORECASE)
+    if match:
+        text = match.group(1)
+    text = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].rstrip(".!?")
+    if len(text) > 200:
+        text = text[:197] + "..."
+    return "starts a runner agent that will run: " + text + "."
 
 
 def deny(reason):
@@ -282,12 +295,12 @@ def deny(reason):
     sys.exit(0)
 
 
-def ask():
+def ask(reason=None):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "ask",
         "permissionDecisionReason":
-            "architect-guard: user approval required (push, PR, worktree remove, runner command)."}}))
+            "architect-guard: " + (reason or "needs your approval before it runs.")}}))
     sys.exit(0)
 
 
@@ -384,7 +397,7 @@ def check_git_push(args):
         return "pushing to %s is not allowed" % branch
     if not BRANCH_RE.fullmatch(branch):
         return "git push needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
-    return ASK
+    return Ask("pushes branch %s to GitHub (origin)." % branch)
 
 
 def check_gh_pr_create(args):
@@ -420,7 +433,7 @@ def check_gh_pr_create(args):
         return "gh pr create --base must be main or master"
     if head is None or not BRANCH_RE.fullmatch(head):
         return "gh pr create --head needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
-    return ASK
+    return Ask("opens a pull request into %s on GitHub." % base)
 
 
 GH_READ_GROUPS = {"pr", "issue", "run", "workflow", "release", "repo"}
@@ -694,7 +707,7 @@ def check_git(args):
     if sub == "worktree" and args[1:2] == ["remove"]:
         rest = args[2:]
         if len(rest) == 1 and is_worktree_path(rest[0]):
-            return ASK
+            return Ask("deletes the working copy at %s (the branch stays)." % rest[0])
         return "git worktree remove is only allowed as: git worktree remove <HOME>/.herdr/worktrees/REPO/SLUG"
     if sub == "switch":
         # create or resume a <type>/<slug> branch; never main/master or other flags
@@ -751,7 +764,7 @@ def check_opencode_run(args):
         return "opencode run needs exactly one quoted prompt argument"
     if agent == "runner" and prompt_merges(prompts[0]):
         return "runner prompts may not merge (git merge, gh pr merge, gh api merge)"
-    return ASK if agent == "runner" else None
+    return Ask(runner_reason(prompts[0])) if agent == "runner" else None
 
 
 def check_opencode(args):
@@ -799,13 +812,15 @@ def check_hc_agent(name, cmd):
         if cmd[:2] != ["opencode", "run"]:
             return "%s must run: opencode run --agent %s <prompt>" % (name, name)
         decision = check_opencode_run(cmd[2:])
-        if decision is not None and decision is not ASK:
+        if decision is not None and not isinstance(decision, Ask):
             return decision
         if not only_flags(cmd[2:], {"--agent", "--format"}):
             return "%s only takes --agent and --format" % name
         if not agent_named(cmd[2:], name):
             return "hc run --name %s must run opencode run --agent %s" % (name, name)
-        return ASK if name == "runner" else None
+        if name == "runner":
+            return decision if isinstance(decision, Ask) else Ask()
+        return None
     # reviewer: claude --agent reviewer PROMPT, with no other flags at all.
     if (len(cmd) == 4 and cmd[:3] == ["claude", "--agent", "reviewer"]
             and prompt_ok(cmd[3]) and not any(a in REVIEWER_DENY for a in cmd)):
@@ -1686,7 +1701,7 @@ def check_terraform(tool, args):
 
 
 def check(seg):
-    """Return None to allow, ASK to prompt, or a deny reason string."""
+    """Return None to allow, Ask to prompt, or a deny reason string."""
     head, args = seg[0], seg[1:]
     if any(a.lstrip().startswith(BAD_FLAGS) for a in args):
         return "write-capable flag in %s" % head
@@ -1763,19 +1778,19 @@ def main():
         if bad:
             deny(bad + ".")
         segs = list(segments(strip_allowed_redirects(tokenize(cmd))))
-        asking = False
+        asking = None
         for seg in segs:
             decision = check(seg)
-            if decision is ASK:
-                asking = True
+            if isinstance(decision, Ask):
+                asking = decision.reason
             elif decision:
                 deny(decision + ".")
         if any(seg[:2] == ["hc", "run"] for seg in segs) and len(segs) != 1:
             deny("hc run must be a single command, without pipes, && or ;.")
-        if asking:
+        if asking is not None:
             if len(segs) != 1:
                 deny("a push, PR-create, worktree-remove or runner command must run alone, without pipes, && or ;.")
-            ask()
+            ask(asking)
     except SystemExit:
         raise
     except Exception as e:  # fail closed
