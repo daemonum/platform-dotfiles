@@ -277,13 +277,17 @@ class Ask:
 
 def runner_reason(prompt):
     text = " ".join(prompt.split())
-    match = re.search(r"\brun:\s*(.+)", text, re.IGNORECASE)
-    if match:
-        text = match.group(1)
-    text = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].rstrip(".!?")
-    if len(text) > 200:
-        text = text[:197] + "..."
-    return "starts a runner agent that will run: " + text + "."
+    if len(text) > 600:
+        text = text[:600] + " (shortened; read the full command above)"
+    return "starts a runner agent with this task: " + text
+
+
+def make_ask(build):
+    """Build an Ask reason; any failure still asks with the generic message."""
+    try:
+        return Ask(build())
+    except Exception:
+        return Ask()
 
 
 def deny(reason):
@@ -397,7 +401,8 @@ def check_git_push(args):
         return "pushing to %s is not allowed" % branch
     if not BRANCH_RE.fullmatch(branch):
         return "git push needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
-    return Ask("pushes branch %s to GitHub (origin)." % branch)
+    remote = "" if args[1] == "origin" else " via " + args[1]
+    return make_ask(lambda: "uploads branch %s to GitHub%s." % (branch, remote))
 
 
 def check_gh_pr_create(args):
@@ -433,7 +438,10 @@ def check_gh_pr_create(args):
         return "gh pr create --base must be main or master"
     if head is None or not BRANCH_RE.fullmatch(head):
         return "gh pr create --head needs a branch named <feature|fix|chore|refactor|docs>/<kebab-slug>"
-    return Ask("opens a pull request into %s on GitHub." % base)
+    if head:
+        return make_ask(
+            lambda: "opens a pull request from %s into %s on GitHub." % (head, base))
+    return make_ask(lambda: "opens a pull request into %s on GitHub." % base)
 
 
 GH_READ_GROUPS = {"pr", "issue", "run", "workflow", "release", "repo"}
@@ -707,7 +715,8 @@ def check_git(args):
     if sub == "worktree" and args[1:2] == ["remove"]:
         rest = args[2:]
         if len(rest) == 1 and is_worktree_path(rest[0]):
-            return Ask("deletes the working copy at %s (the branch stays)." % rest[0])
+            return make_ask(
+                lambda: "deletes the working copy at %s (the branch stays)." % rest[0])
         return "git worktree remove is only allowed as: git worktree remove <HOME>/.herdr/worktrees/REPO/SLUG"
     if sub == "switch":
         # create or resume a <type>/<slug> branch; never main/master or other flags
@@ -764,7 +773,7 @@ def check_opencode_run(args):
         return "opencode run needs exactly one quoted prompt argument"
     if agent == "runner" and prompt_merges(prompts[0]):
         return "runner prompts may not merge (git merge, gh pr merge, gh api merge)"
-    return Ask(runner_reason(prompts[0])) if agent == "runner" else None
+    return make_ask(lambda: runner_reason(prompts[0])) if agent == "runner" else None
 
 
 def check_opencode(args):
