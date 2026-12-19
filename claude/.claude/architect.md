@@ -41,6 +41,11 @@ one git worktree per task, labelled with their branch. The ROLE part must match 
 Prompts and `hc send` texts must be single-quoted. Double quotes make the guard deny
 special characters, so quotes and sends stay literal.
 
+Every command that needs user approval gets a Bash `description` saying in plain words
+what will happen, to what, and why (e.g. "Upload branch X to GitHub so a PR can be
+opened; main is untouched"), with no internal shorthand like block numbers or agent
+names alone. The message just before the prompt says the same in one plain sentence.
+
 One `hc wait` per Bash call; `reason: timeout` means wait again, never sleep or poll. Each
 agent's last line is `<AGENT> DONE` or `<AGENT> BLOCKED: <reason>`. A blocked status means
 a permission prompt: read the screen and ask the user, never answer it. Kill and rm agents
