@@ -1,6 +1,9 @@
 """Tests for architect-guard.py: run with
 python3 -I -m unittest discover -s claude/.claude/hooks -p 'test_*.py'
 """
+import contextlib
+import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -12,14 +15,30 @@ GUARD = pathlib.Path(__file__).with_name("architect-guard.py")
 HOME = os.path.expanduser("~")
 
 
-def decide(cmd):
+def hook_output(cmd):
     out = subprocess.run(
         [sys.executable, "-I", str(GUARD)],
         input=json.dumps({"tool_input": {"command": cmd}}),
         capture_output=True, text=True, check=True).stdout
     if not out.strip():
-        return "allow"
-    return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
+        return None
+    return json.loads(out)["hookSpecificOutput"]
+
+
+def decide(cmd):
+    out = hook_output(cmd)
+    return "allow" if out is None else out["permissionDecision"]
+
+
+def reason(cmd):
+    return hook_output(cmd)["permissionDecisionReason"]
+
+
+def load_guard():
+    spec = importlib.util.spec_from_file_location("architect_guard", GUARD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 ALLOW = [
@@ -867,6 +886,72 @@ class GuardTest(unittest.TestCase):
         for cmd in DENY:
             with self.subTest(cmd=cmd):
                 self.assertEqual(decide(cmd), "deny")
+
+    def test_ask_reasons(self):
+        cases = [
+            ("git push -u origin feature/login-page",
+             "architect-guard: uploads branch feature/login-page to GitHub."),
+            ("gh pr create --base main --head fix/x --fill",
+             "architect-guard: opens a pull request from fix/x into main on GitHub."),
+            ("git worktree remove ~/.herdr/worktrees/app/fix-x",
+             "architect-guard: deletes the working copy at "
+             "~/.herdr/worktrees/app/fix-x (the branch stays)."),
+            ("opencode run --agent runner 'Run: kubectl get ns. Report the output.'",
+             "architect-guard: starts a runner agent with this task: "
+             "Run: kubectl get ns. Report the output."),
+            ("hc run --bg --name runner --cwd ~/Code/github/app -- "
+             "opencode run --agent runner 'kubectl get ns'",
+             "architect-guard: starts a runner agent with this task: kubectl get ns"),
+            ("opencode run --agent runner 'git push -u origin fix/x'",
+             "architect-guard: starts a runner agent with this task: git push -u origin fix/x"),
+        ]
+        for cmd, expected in cases:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(reason(cmd), expected)
+
+    def test_runner_reason_shows_whole_prompt(self):
+        prompts = [
+            "Run: git push x. Then run: tofu apply",
+            "dry-run: tofu plan. Then run: tofu apply",
+            "In /p run exactly this one command and nothing else: "
+            "git push -u origin fix/x . Show its full output including any error.",
+        ]
+        for prompt in prompts:
+            with self.subTest(prompt=prompt):
+                got = reason(f"opencode run --agent runner '{prompt}'")
+                self.assertEqual(
+                    got, "architect-guard: starts a runner agent with this task: " + prompt)
+        for prompt in prompts[:2]:
+            self.assertIn("tofu apply", reason(
+                f"opencode run --agent runner '{prompt}'"))
+
+    def test_runner_reason_shortens_long_prompt(self):
+        prompt = "x" * 700
+        got = reason(f"opencode run --agent runner '{prompt}'")
+        self.assertEqual(
+            got, "architect-guard: starts a runner agent with this task: "
+            + "x" * 600 + " (shortened; read the full command above)")
+
+    def test_reason_build_failure_still_asks(self):
+        guard = load_guard()
+
+        def boom(_):
+            raise RuntimeError("boom")
+
+        guard.runner_reason = boom
+        decision = guard.check_opencode_run(["--agent", "runner", "task"])
+        self.assertIsInstance(decision, guard.Ask)
+        self.assertEqual(decision.reason, "needs your approval before it runs.")
+
+    def test_ask_fallback(self):
+        guard = load_guard()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit):
+            guard.ask()
+        out = json.loads(buf.getvalue())["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "ask")
+        self.assertEqual(out["permissionDecisionReason"],
+                         "architect-guard: needs your approval before it runs.")
 
 
 if __name__ == "__main__":
